@@ -18,6 +18,7 @@ import {
   Shield,
   BookOpen,
   GitCompare,
+  UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/app/AuthContext';
@@ -108,10 +109,11 @@ export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobile
     },
     {
       title: 'SISTEM',
-      adminOnly: true,
+      roles: ['admin', 'ketua'],
       items: [
-        { name: 'Pengaturan', href: '/settings', icon: Settings },
-        { name: 'Audit Trail', href: '/audit-trail', icon: Shield },
+        { name: 'Persetujuan Akun', href: '/users', icon: UserCheck, roles: ['admin', 'ketua'] },
+        { name: 'Pengaturan', href: '/settings', icon: Settings, roles: ['admin'] },
+        { name: 'Audit Trail', href: '/audit-trail', icon: Shield, roles: ['admin'] },
       ]
     },
   ];
@@ -167,10 +169,14 @@ export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobile
         {/* Navigation */}
         <nav className="sidebar-nav flex-1 overflow-y-auto">
           {navigationGroups.map((group) => {
-            // Skip admin-only groups for non-admin users
-            if (group.adminOnly && user?.role !== 'admin') {
+            // Skip groups restricted by role
+            if ((group as any).roles && !((group as any).roles as string[]).includes(user?.role || '')) {
               return null;
             }
+            const visibleItems = group.items.filter((item: any) =>
+              !item.roles || (item.roles as string[]).includes(user?.role || '')
+            );
+            if (visibleItems.length === 0) return null;
 
             const isGroupExpanded = expandedGroups[group.title];
             const hasMultipleItems = group.items.length > 1;
@@ -205,7 +211,7 @@ export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobile
                   !isCollapsed && hasMultipleItems && !isGroupExpanded && 'max-h-0',
                   !isCollapsed && (!hasMultipleItems || isGroupExpanded) && 'max-h-[500px]'
                 )}>
-                  {group.items.map((item) => {
+                  {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = isRouteActive(item.href);
                     

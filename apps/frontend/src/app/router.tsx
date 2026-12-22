@@ -17,6 +17,7 @@ const AsetPage = React.lazy(() => import('@/pages/dashboard/AsetPage'));
 const KegiatanPage = React.lazy(() => import('@/pages/dashboard/KegiatanPage'));
 const DokumenPage = React.lazy(() => import('@/pages/dashboard/DokumenPage'));
 const SettingsPage = React.lazy(() => import('@/pages/dashboard/SettingsPage'));
+const UsersPage = React.lazy(() => import('@/pages/dashboard/UsersPage'));
 const ProfilePage = React.lazy(() => import('@/pages/dashboard/ProfilePage'));
 const HelpCenterPage = React.lazy(() => import('@/pages/dashboard/HelpCenterPage'));
 const AuditTrailPage = React.lazy(() => import('@/pages/dashboard/AuditTrailPage'));
@@ -87,6 +88,11 @@ export function AppRouter() {
         <Route path="/settings">
           <ProtectedRoute allowedRoles={['admin']}>
             <SettingsPage />
+          </ProtectedRoute>
+        </Route>
+        <Route path="/users">
+          <ProtectedRoute allowedRoles={['admin', 'ketua']}>
+            <UsersPage />
           </ProtectedRoute>
         </Route>
         <Route path="/profile">

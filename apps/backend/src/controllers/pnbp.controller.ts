@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { db } from '../config/db';
 import { pnbp, lahanKhdpk, anggota } from '../db/schema';
-import { eq, and, sql, desc } from 'drizzle-orm';
+import { eq, and, or, ilike, sql, desc } from 'drizzle-orm';
 import { config } from '../config/env';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
@@ -20,17 +20,39 @@ export const PnbpController = {
         statusPembayaran = '',
       } = req.query;
 
-      const offset = (parseInt(page as string) - 1) * parseInt(limit as string);
+      const pageNum = Math.max(1, parseInt(page as string) || 1);
+      const limitNum = Math.max(1, Math.min(100, parseInt(limit as string) || 10));
+      const offset = (pageNum - 1) * limitNum;
 
-      const whereConditions = [eq(pnbp.tahunPNBP, parseInt(tahun as string))];
+      const whereConditions: any[] = [eq(pnbp.tahunPNBP, parseInt(tahun as string))];
       if (statusPembayaran) {
-        whereConditions.push(eq(pnbp.statusBayar, statusPembayaran as string));
+        const dbStatus = statusPembayaran === 'belum_bayar' ? 'belum' : statusPembayaran;
+        whereConditions.push(eq(pnbp.statusBayar, dbStatus as string));
+      }
+      if (search && String(search).trim()) {
+        const q = `%${String(search).trim()}%`;
+        whereConditions.push(
+          or(
+            ilike(pnbp.nomorTransaksi, q),
+            ilike(anggota.namaLengkap, q),
+            ilike(anggota.nomorAnggota, q),
+            ilike(lahanKhdpk.kodeLahan, q),
+            ilike(lahanKhdpk.nomorPetak, q)
+          )
+        );
       }
       // Personal data isolation: anggota role may only read their own PNBP records
       if (req.user?.role === 'anggota') {
         whereConditions.push(eq(anggota.userId, req.user.id));
       }
       const whereClause = and(...whereConditions);
+
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(pnbp)
+        .leftJoin(lahanKhdpk, eq(pnbp.lahanId, lahanKhdpk.id))
+        .leftJoin(anggota, eq(pnbp.anggotaId, anggota.id))
+        .where(whereClause);
 
       const result = await db
         .select({
@@ -43,6 +65,7 @@ export const PnbpController = {
           anggotaId: pnbp.anggotaId,
           anggotaNama: anggota.namaLengkap,
           anggotaNomor: anggota.nomorAnggota,
+          anggotaTelepon: anggota.nomorTelepon,
           luasLahan: pnbp.luasLahanDihitung,
           tarifPerHa: pnbp.tarifPerHa,
           totalTagihan: pnbp.jumlahPNBP,
@@ -60,7 +83,7 @@ export const PnbpController = {
         .leftJoin(anggota, eq(pnbp.anggotaId, anggota.id))
         .where(whereClause)
         .orderBy(desc(pnbp.createdAt))
-        .limit(parseInt(limit as string))
+        .limit(limitNum)
         .offset(offset);
 
       // Map status dari database format ke frontend format
@@ -83,6 +106,12 @@ export const PnbpController = {
       res.json({
         success: true,
         data: mappedResult,
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total: count,
+          totalPages: Math.max(1, Math.ceil(count / limitNum)),
+        },
       });
     } catch (error) {
       console.error('Get PNBP error:', error);

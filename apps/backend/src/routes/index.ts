@@ -13,6 +13,8 @@ import auditTrailRoutes from './auditTrail.routes';
 import uploadRoutes from './upload.routes';
 import settingsRoutes from './settings.routes';
 import bukuKasRoutes from './bukuKas.routes';
+import notificationsRoutes from './notifications.routes';
+import usersRoutes from './users.routes';
 
 const router = Router();
 
@@ -31,5 +33,7 @@ router.use('/audit-trail', auditTrailRoutes);
 router.use('/upload', uploadRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/buku-kas', bukuKasRoutes);
+router.use('/notifications', notificationsRoutes);
+router.use('/users', usersRoutes);
 
 export default router;

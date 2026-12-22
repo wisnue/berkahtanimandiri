@@ -9,6 +9,7 @@ export interface Pnbp {
   anggotaId: string;
   anggotaNama: string;
   anggotaNomor: string;
+  anggotaTelepon?: string | null;
   luasLahan: string;
   tarifPerHa: string;
   totalTagihan: string;

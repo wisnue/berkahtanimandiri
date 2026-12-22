@@ -5,7 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Plus, Search, Download, MapPin, FileText, Edit, Trash2, TrendingUp, Filter } from 'lucide-react';
 import { FilterDrawer, FilterField, FilterSelect, FilterInput, FilterDivider } from '@/components/ui/FilterDrawer';
 import { lahanService, type LahanKhdpk, type LahanStatistics } from '@/services/lahan.service';
-import { authService, type User } from '@/services/auth.service';
+import { useAuth } from '@/app/AuthContext';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { Can } from '@/components/auth/Can';
 import { LahanFormModal } from '@/components/lahan/LahanFormModal';
 import { LahanDeleteModal } from '@/components/lahan/LahanDeleteModal';
 import { exportToExcel, formatDate } from '@/lib/export';
@@ -13,12 +15,13 @@ import { MobileCardsList, StatusBadge } from '@/components/ui/MobileCard';
 import { Pagination } from '@/components/ui/Pagination';
 
 export default function LahanPage() {
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuth();
   const [lahan, setLahan] = useState<LahanKhdpk[]>([]);
   const [statistics, setStatistics] = useState<LahanStatistics | null>(null);
   const [loading, setLoading] = useState(true);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebouncedValue(searchTerm, 300);
   const [statusFilter, setStatusFilter] = useState('');
   const [jenisTanamanFilter, setJenisTanamanFilter] = useState('');
   const [tahunTanamFilter, setTahunTanamFilter] = useState('');
@@ -31,25 +34,22 @@ export default function LahanPage() {
   const [selectedLahan, setSelectedLahan] = useState<LahanKhdpk | null>(null);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
 
+  // Reset to page 1 when filters or search change
   useEffect(() => {
-    loadUser();
+    setCurrentPage(1);
+  }, [debouncedSearch, statusFilter, jenisTanamanFilter, tahunTanamFilter]);
+
+  useEffect(() => {
     loadData();
     loadStatistics();
-  }, [currentPage, searchTerm, statusFilter, jenisTanamanFilter, tahunTanamFilter]);
-
-  const loadUser = async () => {
-    const response = await authService.getCurrentUser();
-    if (response.success) {
-      setUser(response.data);
-    }
-  };
+  }, [currentPage, debouncedSearch, statusFilter, jenisTanamanFilter, tahunTanamFilter]);
 
   const loadData = async () => {
     setLoading(true);
     const response = await lahanService.getAll({
       page: currentPage,
       limit: 10,
-      search: searchTerm || undefined,
+      search: debouncedSearch || undefined,
       statusLegalitas: statusFilter || undefined,
       jenisTanaman: jenisTanamanFilter || undefined,
       tahunTanam: tahunTanamFilter ? parseInt(tahunTanamFilter) : undefined,
@@ -57,7 +57,7 @@ export default function LahanPage() {
     
     if (response.success) {
       setLahan(response.data);
-      setTotalPages(Math.ceil((response.data.length || 0) / 10));
+      setTotalPages(Math.max(1, response.pagination?.totalPages || 1));
     }
     setLoading(false);
   };
@@ -173,7 +173,7 @@ export default function LahanPage() {
   if (!user) return <div>Loading...</div>;
 
   const userInfo = {
-    fullName: user.namaLengkap,
+    fullName: user.fullName || user.namaLengkap || user.email,
     role: user.role,
   };
 
@@ -244,10 +244,12 @@ export default function LahanPage() {
                 </span>
               )}
             </button>
-            <Button variant="primary" size="md" onClick={handleCreate}>
-              <Plus size={16} className="mr-1.5" />
-              Tambah Lahan
-            </Button>
+            <Can roles={['admin', 'ketua', 'sekretaris']}>
+              <Button variant="primary" size="md" onClick={handleCreate}>
+                <Plus size={16} className="mr-1.5" />
+                Tambah Lahan
+              </Button>
+            </Can>
           </div>
         </div>
 

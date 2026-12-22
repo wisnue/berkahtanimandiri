@@ -13,12 +13,15 @@ export const KeuanganController = {
         limit = '10',
         jenis = '',
         kategori = '',
+        statusVerifikasi = '',
         bulan = '',
         tahun = new Date().getFullYear().toString(),
         search = '',
       } = req.query;
 
-      const offset = (parseInt(page as string) - 1) * parseInt(limit as string);
+      const pageNum = Math.max(1, parseInt(page as string) || 1);
+      const limitNum = Math.max(1, Math.min(100, parseInt(limit as string) || 10));
+      const offset = (pageNum - 1) * limitNum;
 
       let whereConditions: any[] = [];
 
@@ -57,6 +60,11 @@ export const KeuanganController = {
         whereConditions.push(eq(keuangan.kategori, kategori as string));
       }
 
+      // Filter by verification status
+      if (statusVerifikasi) {
+        whereConditions.push(eq(keuangan.statusVerifikasi, statusVerifikasi as string));
+      }
+
       // Search in nomor transaksi, kategori, keterangan
       if (search) {
         whereConditions.push(
@@ -71,6 +79,11 @@ export const KeuanganController = {
       const whereClause = whereConditions.length > 0
         ? whereConditions.reduce((acc, cond) => and(acc, cond))
         : undefined;
+
+      const [{ count }] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(keuangan)
+        .where(whereClause);
 
       const result = await db
         .select({
@@ -93,12 +106,18 @@ export const KeuanganController = {
         .leftJoin(users, eq(keuangan.dibuatOleh, users.id))
         .where(whereClause)
         .orderBy(desc(keuangan.tanggalTransaksi))
-        .limit(parseInt(limit as string))
+        .limit(limitNum)
         .offset(offset);
 
       res.json({
         success: true,
         data: result,
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total: count,
+          totalPages: Math.max(1, Math.ceil(count / limitNum)),
+        },
       });
     } catch (error) {
       console.error('Get keuangan error:', error);

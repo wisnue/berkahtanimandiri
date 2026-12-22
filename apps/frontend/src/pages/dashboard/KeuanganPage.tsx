@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, Calendar, Plus, Filter, Clock, Download, Search } from 'lucide-react';
 import keuanganService, { Keuangan, KeuanganStatistics } from '../../services/keuangan.service';
-import { authService } from '../../services/auth.service';
+import { useAuth } from '@/app/AuthContext';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { KeuanganFormModal, KeuanganVerifyModal } from '../../components/keuangan';
 import { exportToExcel, formatCurrency, formatDate } from '../../lib/export';
 import { Pagination } from '@/components/ui/Pagination';
@@ -9,7 +10,7 @@ import { MainLayout } from '../../components/layout/MainLayout';
 import { FilterDrawer, FilterField, FilterSelect, FilterInput, FilterDivider } from '@/components/ui/FilterDrawer';
 
 export default function KeuanganPage() {
-  const [user, setUser] = useState<any>(null);
+  const { user } = useAuth();
   const [transactions, setTransactions] = useState<Keuangan[]>([]);
   const [statistics, setStatistics] = useState<KeuanganStatistics | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
@@ -25,17 +26,23 @@ export default function KeuanganPage() {
   const [selectedMonth, setSelectedMonth] = useState<number>(0); // 0 = all months
   const [jenisFilter, setJenisFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebouncedValue(searchQuery, 300);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [kategoriFilter, setKategoriFilter] = useState('');
   const [statusVerifikasiFilter, setStatusVerifikasiFilter] = useState('');
   
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const itemsPerPage = 10;
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedYear, selectedMonth, jenisFilter, kategoriFilter, statusVerifikasiFilter, debouncedSearch]);
+
+  useEffect(() => {
     loadData();
-  }, [selectedYear, selectedMonth, jenisFilter, currentPage]);
+  }, [selectedYear, selectedMonth, jenisFilter, kategoriFilter, statusVerifikasiFilter, debouncedSearch, currentPage]);
 
   useEffect(() => {
     loadCategories();
@@ -55,8 +62,7 @@ export default function KeuanganPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [userRes, statsRes, transRes] = await Promise.all([
-        authService.getCurrentUser(),
+      const [statsRes, transRes] = await Promise.all([
         keuanganService.getStatistics(selectedYear),
         keuanganService.getAll({
           page: currentPage,
@@ -64,15 +70,17 @@ export default function KeuanganPage() {
           tahun: selectedYear,
           bulan: selectedMonth || undefined,
           jenis: jenisFilter,
-          search: searchQuery,
+          search: debouncedSearch,
           kategori: kategoriFilter || undefined,
           statusVerifikasi: statusVerifikasiFilter || undefined,
         }),
       ]);
 
-      if (userRes.success) setUser(userRes.data);
       if (statsRes.success) setStatistics(statsRes.data);
-      if (transRes.success) setTransactions(transRes.data);
+      if (transRes.success) {
+        setTransactions(transRes.data);
+        setTotalPages(Math.max(1, transRes.pagination?.totalPages || 1));
+      }
     } catch (error) {
       console.error('Failed to load keuangan data:', error);
     } finally {
@@ -191,7 +199,7 @@ export default function KeuanganPage() {
     );
   };
 
-  const canManageKeuangan = ['ketua', 'bendahara', 'sekretaris'].includes(user?.role);
+  const canManageKeuangan = ['admin', 'ketua', 'bendahara'].includes(user?.role || '');
 
   if (loading) {
     return (
@@ -517,7 +525,7 @@ export default function KeuanganPage() {
                               >
                                 Verify
                               </button>
-                              {user?.role === 'ketua' && (
+                              {(user?.role === 'admin' || user?.role === 'ketua') && (
                                 <button
                                   onClick={() => handleDelete(trx.id)}
                                   className="text-red-600 hover:text-red-700 font-medium"
@@ -540,7 +548,7 @@ export default function KeuanganPage() {
         {/* Pagination */}
         <div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex items-center justify-between">
           <div className="text-sm text-gray-700">
-            Halaman {currentPage}
+            Halaman {currentPage} dari {totalPages}
           </div>
           <div className="flex gap-2">
             <button
@@ -551,8 +559,9 @@ export default function KeuanganPage() {
               Sebelumnya
             </button>
             <button
-              onClick={() => setCurrentPage((p) => p + 1)}
-              className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={currentPage >= totalPages}
+              className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Selanjutnya
             </button>

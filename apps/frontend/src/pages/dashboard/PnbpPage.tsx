@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { DollarSign, TrendingUp, Clock, CheckCircle, AlertTriangle, Plus, Calendar, Filter, Download, Printer, Search } from 'lucide-react';
+import { DollarSign, TrendingUp, Clock, CheckCircle, AlertTriangle, Plus, Calendar, Filter, Download, Printer, Search, MessageCircle } from 'lucide-react';
 import { FilterDrawer, FilterField, FilterSelect, FilterInput, FilterDivider } from '@/components/ui/FilterDrawer';
 import pnbpService, { Pnbp, PnbpStatistics } from '../../services/pnbp.service';
-import { authService } from '../../services/auth.service';
+import { useAuth } from '@/app/AuthContext';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { PnbpPaymentModal, PnbpGenerateModal, PnbpPrintPreview } from '../../components/pnbp';
 import { exportToExcel, formatCurrency, formatDate } from '../../lib/export';
 import { Pagination } from '@/components/ui/Pagination';
@@ -10,7 +11,7 @@ import { MainLayout } from '../../components/layout/MainLayout';
 import { TableSkeleton, StatsSkeleton } from '@/components/ui/Skeleton';
 
 export default function PnbpPage() {
-  const [user, setUser] = useState<any>(null);
+  const { user } = useAuth();
   const [pnbpList, setPnbpList] = useState<Pnbp[]>([]);
   const [statistics, setStatistics] = useState<PnbpStatistics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -22,6 +23,7 @@ export default function PnbpPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [metodePembayaranFilter, setMetodePembayaranFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearch = useDebouncedValue(searchQuery, 300);
   
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -34,15 +36,28 @@ export default function PnbpPage() {
   const [showPrintPreview, setShowPrintPreview] = useState(false);
   const [selectedPnbp, setSelectedPnbp] = useState<Pnbp | null>(null);
 
+  const buildWhatsAppReminderUrl = (item: Pnbp) => {
+    const digits = (item.anggotaTelepon || '').replace(/\D/g, '');
+    if (!digits) return null;
+    const phone = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+    const msg = encodeURIComponent(
+      `Halo ${item.anggotaNama}, ini pengingat tagihan PNBP KTH Berkah Tani Mandiri tahun ${item.tahun} untuk lahan ${item.kodeLahan} sebesar ${formatCurrency(item.totalTagihan)} (jatuh tempo ${new Date(item.tanggalJatuhTempo).toLocaleDateString('id-ID')}). Mohon segera melakukan pembayaran. Terima kasih.`
+    );
+    return `https://wa.me/${phone}?text=${msg}`;
+  };
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedYear, selectedMonth, statusFilter, metodePembayaranFilter, debouncedSearch]);
+
   useEffect(() => {
     loadData();
-  }, [selectedYear, selectedMonth, statusFilter, currentPage]);
+  }, [selectedYear, selectedMonth, statusFilter, metodePembayaranFilter, debouncedSearch, currentPage]);
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const [userRes, statsRes, pnbpRes] = await Promise.all([
-        authService.getCurrentUser(),
+      const [statsRes, pnbpRes] = await Promise.all([
         pnbpService.getStatistics(selectedYear),
         pnbpService.getAll({
           page: currentPage,
@@ -51,18 +66,14 @@ export default function PnbpPage() {
           bulan: selectedMonth || undefined,
           statusPembayaran: statusFilter,
           metodePembayaran: metodePembayaranFilter || undefined,
-          search: searchQuery,
+          search: debouncedSearch,
         }),
       ]);
 
-      if (userRes.success) setUser(userRes.data);
       if (statsRes.success) setStatistics(statsRes.data);
-      if (pnbpRes.success) setPnbpList(pnbpRes.data);
-      
-      // Calculate total pages (estimate based on statistics)
-      if (statsRes.success && statsRes.data) {
-        const total = statsRes.data.totalBelumBayar + statsRes.data.totalLunas + statsRes.data.totalTerlambat;
-        setTotalPages(Math.ceil(total / itemsPerPage));
+      if (pnbpRes.success) {
+        setPnbpList(pnbpRes.data);
+        setTotalPages(Math.max(1, pnbpRes.pagination?.totalPages || 1));
       }
     } catch (error) {
       console.error('Failed to load PNBP data:', error);
@@ -114,7 +125,7 @@ export default function PnbpPage() {
     );
   };
 
-  const canManagePnbp = user?.role === 'ketua' || user?.role === 'bendahara';
+  const canManagePnbp = ['admin', 'ketua', 'bendahara'].includes(user?.role || '');
 
   const handleExportExcel = () => {
     const exportData = pnbpList.map((item) => ({
@@ -482,15 +493,29 @@ export default function PnbpPage() {
                       <td className="px-2 py-2">
                         <div className="flex flex-col gap-1">
                           {pnbp.statusPembayaran !== 'lunas' && (
-                            <button
-                              onClick={() => handlePayment(pnbp)}
-                              className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-white text-sm rounded-md font-medium transition-colors"
-                              style={{ backgroundColor: '#059669' }}
-                              onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#047857'}
-                              onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#059669'}
-                            >
-                              Bayar
-                            </button>
+                            <>
+                              <button
+                                onClick={() => handlePayment(pnbp)}
+                                className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-white text-sm rounded-md font-medium transition-colors"
+                                style={{ backgroundColor: '#059669' }}
+                                onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#047857'}
+                                onMouseLeave={(e) => e.currentTarget.style.backgroundColor = '#059669'}
+                              >
+                                Bayar
+                              </button>
+                              {buildWhatsAppReminderUrl(pnbp) && (
+                                <a
+                                  href={buildWhatsAppReminderUrl(pnbp)!}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="flex items-center justify-center gap-1 px-2.5 py-1 text-xs rounded-md font-medium border border-emerald-500 text-emerald-700 hover:bg-emerald-50 transition-colors"
+                                  title="Kirim pengingat via WhatsApp"
+                                >
+                                  <MessageCircle size={12} />
+                                  Ingatkan WA
+                                </a>
+                              )}
+                            </>
                           )}
                           {pnbp.statusPembayaran === 'lunas' && (
                             <button

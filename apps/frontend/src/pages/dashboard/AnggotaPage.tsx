@@ -4,7 +4,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Plus, Search, Download, Edit, Trash2, Users, TrendingUp, Eye, Upload, Filter } from 'lucide-react';
 import { anggotaService, type Anggota, type AnggotaStatistics } from '@/services/anggota.service';
-import { authService, type User } from '@/services/auth.service';
+import { useAuth } from '@/app/AuthContext';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { Can } from '@/components/auth/Can';
 import { AnggotaFormModal } from '@/components/anggota/AnggotaFormModal';
 import { AnggotaImportModal } from '@/components/anggota/AnggotaImportModal';
 import { AnggotaDetailModal } from '@/components/anggota/AnggotaDetailModal';
@@ -16,11 +18,12 @@ import { Pagination } from '@/components/ui/Pagination';
 import { FilterDrawer, FilterField, FilterSelect, FilterInput, FilterDivider } from '@/components/ui/FilterDrawer';
 
 export default function AnggotaPage() {
-  const [user, setUser] = useState<User | null>(null);
+  const { user } = useAuth();
   const [anggota, setAnggota] = useState<Anggota[]>([]);
   const [statistics, setStatistics] = useState<AnggotaStatistics | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebouncedValue(searchTerm, 300);
   const [statusFilter, setStatusFilter] = useState('');
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [jenisKelaminFilter, setJenisKelaminFilter] = useState('');
@@ -36,42 +39,32 @@ export default function AnggotaPage() {
   const [selectedAnggota, setSelectedAnggota] = useState<Anggota | null>(null);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
 
+  // Reset to page 1 when search or filters change
   useEffect(() => {
-    loadUser();
+    setCurrentPage(1);
+  }, [debouncedSearch, statusFilter, jenisKelaminFilter, pendidikanFilter]);
+
+  useEffect(() => {
     loadData();
     loadStatistics();
-  }, [currentPage, searchTerm, statusFilter, jenisKelaminFilter, pendidikanFilter]);
-
-  const loadUser = async () => {
-    const response = await authService.getCurrentUser();
-    if (response.success) {
-      setUser(response.data);
-    }
-  };
+  }, [currentPage, debouncedSearch, statusFilter, jenisKelaminFilter, pendidikanFilter]);
 
   const loadData = async () => {
     setLoading(true);
     const response = await anggotaService.getAll({
       page: currentPage,
       limit: 10,
-      search: searchTerm || undefined,
+      search: debouncedSearch || undefined,
       status: statusFilter || undefined,
       jenisKelamin: jenisKelaminFilter || undefined,
       pendidikan: pendidikanFilter || undefined,
-    });
-    
-    console.log('📊 Anggota Response:', {
-      success: response.success,
-      dataLength: response.success ? response.data?.length : 0,
-      pagination: response.success ? response.pagination : null,
-      fullResponse: response
     });
     
     if (response.success) {
       setAnggota(response.data);
       // Use pagination info from backend response
       if (response.pagination) {
-        setTotalPages(response.pagination.totalPages);
+        setTotalPages(Math.max(1, response.pagination.totalPages));
       }
     }
     setLoading(false);
@@ -192,7 +185,7 @@ export default function AnggotaPage() {
   }
 
   const userInfo = {
-    fullName: user.namaLengkap,
+    fullName: user.fullName || user.namaLengkap || user.email,
     role: user.role,
   };
 
@@ -210,10 +203,12 @@ export default function AnggotaPage() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="md" onClick={handleImport} title="Import Excel">
-              <Upload size={16} />
-              <span className="hidden sm:inline">Import Excel</span>
-            </Button>
+            <Can roles={['admin', 'ketua', 'sekretaris']}>
+              <Button variant="outline" size="md" onClick={handleImport} title="Import Excel">
+                <Upload size={16} />
+                <span className="hidden sm:inline">Import Excel</span>
+              </Button>
+            </Can>
             <Button variant="secondary" size="md" onClick={handleExportExcel} title="Export">
               <Download size={16} />
               <span className="hidden sm:inline">Export</span>
@@ -230,10 +225,12 @@ export default function AnggotaPage() {
                 </span>
               )}
             </button>
-            <Button variant="primary" size="md" onClick={handleCreate} title="Tambah Anggota">
-              <Plus size={16} />
-              <span className="hidden sm:inline">Tambah Anggota</span>
-            </Button>
+            <Can roles={['admin', 'ketua', 'sekretaris']}>
+              <Button variant="primary" size="md" onClick={handleCreate} title="Tambah Anggota">
+                <Plus size={16} />
+                <span className="hidden sm:inline">Tambah Anggota</span>
+              </Button>
+            </Can>
           </div>
         </div>
 

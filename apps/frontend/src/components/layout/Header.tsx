@@ -4,6 +4,7 @@ import { useAuth } from '@/app/AuthContext';
 import { useLocation } from 'wouter';
 import { searchService, type SearchResult } from '@/services/search.service';
 import { statsService, type UserStats } from '@/services/stats.service';
+import { notificationsService, type NotificationItem } from '@/services/notifications.service';
 import { ChangePasswordModal } from '@/components/auth/ChangePasswordModal';
 import { MobileSearchModal } from './MobileSearchModal';
 
@@ -21,7 +22,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   const [showUserDropdown, setShowUserDropdown] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
   const [showMobileSearchModal, setShowMobileSearchModal] = useState(false);
-  const [userStats, setUserStats] = useState<UserStats>({ laporan: 24, aktivitas: 156, proyek: 8 });
+  const [userStats, setUserStats] = useState<UserStats>({ laporan: 0, aktivitas: 0, proyek: 0 });
   const searchRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -31,23 +32,32 @@ export function Header({ onMenuClick }: HeaderProps) {
     return saved;
   });
   const [showNotifications, setShowNotifications] = useState(false);
-  const [notifications, setNotifications] = useState([
-    { id: 1, icon: '⚠️', message: 'Terdapat tagihan PNBP yang belum dibayar', time: '5 menit lalu', read: false },
-    { id: 2, icon: '📋', message: 'Laporan keuangan bulan ini tersedia', time: '1 jam lalu', read: false },
-    { id: 3, icon: '✅', message: 'Data anggota aktif berhasil diperbarui', time: '3 jam lalu', read: true },
-  ]);
+  const [notifications, setNotifications] = useState<Array<NotificationItem & { read: boolean }>>([]);
   const unreadCount = notifications.filter(n => !n.read).length;
 
-  // Load user stats
+  // Load user stats & real notifications from backend
   useEffect(() => {
-    const loadStats = async () => {
-      const response = await statsService.getUserStats();
-      if (response.success && response.data) {
-        setUserStats(response.data);
+    let active = true;
+    const loadHeaderData = async () => {
+      const [statsRes, notifRes] = await Promise.all([
+        statsService.getUserStats().catch(() => null),
+        notificationsService.getSummary().catch(() => null),
+      ]);
+      if (!active) return;
+      if (statsRes && statsRes.success && statsRes.data) {
+        setUserStats(statsRes.data);
+      }
+      if (notifRes && notifRes.success && notifRes.data?.items) {
+        setNotifications(notifRes.data.items.map((item) => ({ ...item, read: false })));
       }
     };
-    loadStats();
-  }, []);
+    if (user) {
+      loadHeaderData();
+    }
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   // Dark mode
   useEffect(() => {
@@ -274,18 +284,30 @@ export function Header({ onMenuClick }: HeaderProps) {
                         <p>Tidak ada notifikasi</p>
                       </div>
                     ) : (
-                      notifications.map(n => (
-                        <div key={n.id} className={`px-4 py-3 hover:bg-gray-50 transition-colors cursor-pointer ${!n.read ? 'bg-emerald-50/40' : ''}`}>
-                          <div className="flex gap-3">
-                            <span className="text-base shrink-0 mt-0.5">{n.icon}</span>
-                            <div className="flex-1 min-w-0">
-                              <p className={`text-xs leading-snug ${!n.read ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>{n.message}</p>
-                              <p className="text-xs text-gray-400 mt-0.5">{n.time}</p>
+                      notifications.map(n => {
+                        const icon = n.type === 'danger' ? '🚨' : n.type === 'warning' ? '⚠️' : n.type === 'success' ? '✅' : '📋';
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
+                              setShowNotifications(false);
+                              setLocation(n.link);
+                            }}
+                            className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors cursor-pointer ${!n.read ? 'bg-emerald-50/40' : ''}`}
+                          >
+                            <div className="flex gap-3">
+                              <span className="text-base shrink-0 mt-0.5">{icon}</span>
+                              <div className="flex-1 min-w-0">
+                                <p className={`text-xs leading-snug ${!n.read ? 'font-semibold text-gray-900' : 'text-gray-600'}`}>{n.title}</p>
+                                <p className="text-xs text-gray-500 mt-0.5">{n.message}</p>
+                              </div>
+                              {!n.read && <span className="w-2 h-2 bg-emerald-500 rounded-full shrink-0 mt-1.5"></span>}
                             </div>
-                            {!n.read && <span className="w-2 h-2 bg-emerald-500 rounded-full shrink-0 mt-1.5"></span>}
-                          </div>
-                        </div>
-                      ))
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                   <div className="px-4 py-2 border-t border-gray-100 bg-gray-50 text-center">

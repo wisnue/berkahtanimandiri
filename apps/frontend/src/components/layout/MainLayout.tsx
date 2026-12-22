@@ -3,6 +3,7 @@ import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import InactivityWarningModal from '../InactivityWarningModal';
 import { useActivityTracker } from '@/hooks/useActivityTracker';
+import { useAuth } from '@/app/AuthContext';
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -14,8 +15,19 @@ interface MainLayoutProps {
 }
 
 export function MainLayout({ children, user }: MainLayoutProps) {
+  const { user: authUser } = useAuth();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+
+  const resolvedUser =
+    user ??
+    (authUser
+      ? {
+          fullName: authUser.fullName || authUser.namaLengkap || authUser.email,
+          role: authUser.role,
+          email: authUser.email,
+        }
+      : undefined);
 
   // Activity tracker for session management
   const { showWarning, secondsRemaining, handleStayLoggedIn } = useActivityTracker();
@@ -28,7 +40,7 @@ export function MainLayout({ children, user }: MainLayoutProps) {
     <div className="min-h-screen bg-secondary-50">
       {/* Sidebar - Fixed position */}
       <Sidebar 
-        user={user} 
+        user={resolvedUser} 
         onCollapseChange={setIsSidebarCollapsed}
         isMobileOpen={isMobileSidebarOpen}
         onMobileClose={() => setIsMobileSidebarOpen(false)}
