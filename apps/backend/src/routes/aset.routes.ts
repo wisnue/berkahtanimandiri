@@ -14,12 +14,12 @@ router.get('/kategori', asetController.getKategori);
 router.get('/:id', asetController.getById);
 
 // POST routes (Ketua, Sekretaris, Bendahara)
-router.post('/', requireRole(['ketua', 'sekretaris', 'bendahara']), asetController.create);
+router.post('/', requireRole(['admin', 'ketua', 'bendahara']), asetController.create);
 
 // PUT routes (Ketua, Sekretaris, Bendahara)
-router.put('/:id', requireRole(['ketua', 'sekretaris', 'bendahara']), asetController.update);
+router.put('/:id', requireRole(['admin', 'ketua', 'bendahara']), asetController.update);
 
 // DELETE routes (Ketua only)
-router.delete('/:id', requireRole(['ketua']), asetController.delete);
+router.delete('/:id', requireRole(['admin', 'ketua']), asetController.delete);
 
 export default router;

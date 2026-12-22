@@ -27,6 +27,11 @@ const envSchema = z.object({
   // File Upload
   MAX_FILE_SIZE: z.string().default('10485760'),
   UPLOAD_DIR: z.string().default('./uploads'),
+
+  // Supabase Storage (Optional locally, recommended for Vercel serverless)
+  SUPABASE_URL: z.string().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  SUPABASE_STORAGE_BUCKET: z.string().default('kth-uploads'),
   
   // PNBP
   PNBP_TARIF_PER_HA: z.string().default('15000'),
@@ -98,6 +103,12 @@ export const config = {
   upload: {
     maxFileSize: parseInt(env.MAX_FILE_SIZE),
     uploadDir: env.UPLOAD_DIR,
+  },
+
+  supabase: {
+    url: env.SUPABASE_URL || '',
+    serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || '',
+    storageBucket: env.SUPABASE_STORAGE_BUCKET,
   },
   
   pnbp: {

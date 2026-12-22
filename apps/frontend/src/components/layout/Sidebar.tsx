@@ -20,6 +20,7 @@ import {
   GitCompare,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/app/AuthContext';
 
 interface SidebarProps {
   user?: {
@@ -32,9 +33,22 @@ interface SidebarProps {
 }
 
 export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobileClose }: SidebarProps) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
+  const { logout } = useAuth();
   const [isCollapsed, setIsCollapsed] = React.useState(false);
   const [expandedGroups, setExpandedGroups] = React.useState<Record<string, boolean>>({});
+
+  const isRouteActive = (href: string) =>
+    location === href || (href !== '/' && location.startsWith(`${href}/`));
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } finally {
+      if (onMobileClose) onMobileClose();
+      setLocation('/login');
+    }
+  };
 
   const handleToggleCollapse = () => {
     const newState = !isCollapsed;
@@ -105,7 +119,7 @@ export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobile
   // Auto-expand group containing current page
   React.useEffect(() => {
     const activeGroup = navigationGroups.find(group => 
-      group.items.some(item => item.href === location)
+      group.items.some(item => isRouteActive(item.href))
     );
     if (activeGroup) {
       setExpandedGroups(prev => ({
@@ -193,7 +207,7 @@ export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobile
                 )}>
                   {group.items.map((item) => {
                     const Icon = item.icon;
-                    const isActive = location === item.href;
+                    const isActive = isRouteActive(item.href);
                     
                     return (
                       <Link
@@ -221,6 +235,8 @@ export function Sidebar({ user, onCollapseChange, isMobileOpen = false, onMobile
         {/* Bottom actions */}
         <div className="px-2 py-2 border-t border-secondary-200 space-y-0.5">
           <button 
+            type="button"
+            onClick={handleLogout}
             className={cn(
               "sidebar-link w-full text-red-600 hover:bg-red-50",
               isCollapsed && "justify-center"

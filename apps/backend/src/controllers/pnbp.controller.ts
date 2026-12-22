@@ -22,7 +22,15 @@ export const PnbpController = {
 
       const offset = (parseInt(page as string) - 1) * parseInt(limit as string);
 
-      let whereClause = eq(pnbp.tahunPNBP, parseInt(tahun as string));
+      const whereConditions = [eq(pnbp.tahunPNBP, parseInt(tahun as string))];
+      if (statusPembayaran) {
+        whereConditions.push(eq(pnbp.statusBayar, statusPembayaran as string));
+      }
+      // Personal data isolation: anggota role may only read their own PNBP records
+      if (req.user?.role === 'anggota') {
+        whereConditions.push(eq(anggota.userId, req.user.id));
+      }
+      const whereClause = and(...whereConditions);
 
       const result = await db
         .select({
@@ -50,7 +58,7 @@ export const PnbpController = {
         .from(pnbp)
         .leftJoin(lahanKhdpk, eq(pnbp.lahanId, lahanKhdpk.id))
         .leftJoin(anggota, eq(pnbp.anggotaId, anggota.id))
-        .where(statusPembayaran ? and(whereClause, eq(pnbp.statusBayar, statusPembayaran as string)) : whereClause)
+        .where(whereClause)
         .orderBy(desc(pnbp.createdAt))
         .limit(parseInt(limit as string))
         .offset(offset);
@@ -125,6 +133,20 @@ export const PnbpController = {
           success: false,
           message: 'Data PNBP tidak ditemukan',
         });
+      }
+
+      if (req.user?.role === 'anggota') {
+        const [ownedAnggota] = await db
+          .select({ id: anggota.id })
+          .from(anggota)
+          .where(and(eq(anggota.id, result[0].anggotaId!), eq(anggota.userId, req.user.id)))
+          .limit(1);
+        if (!ownedAnggota) {
+          return res.status(403).json({
+            success: false,
+            message: 'Anda tidak memiliki akses ke data PNBP ini',
+          });
+        }
       }
 
       res.json({

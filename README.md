@@ -1,4 +1,4 @@
-﻿# 🌳 Sistem Informasi KTH Berkah Tani Mandiri
+# 🌳 Sistem Informasi KTH Berkah Tani Mandiri
 
 > **Sistem Administrasi Resmi KTH** — Tertib Administrasi, Kepatuhan PNBP, Transparansi Keuangan, Kesiapan Audit
 
@@ -30,7 +30,7 @@ Web Application untuk **Kelompok Tani Hutan (KTH) Berkah Tani Mandiri** yang men
 
 ### Development (Lokal)
 ```
-Browser → Frontend :5173 → Backend :5001 → PostgreSQL :5433
+Browser → Frontend :5173 → Backend :5000 → PostgreSQL :5433
 ```
 
 ### Production (Cloud)
@@ -124,7 +124,7 @@ npm run dev
 ```
 
 - Frontend: http://localhost:5173
-- Backend API: http://localhost:5001
+- Backend API: http://localhost:5000
 
 ---
 

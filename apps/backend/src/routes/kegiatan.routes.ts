@@ -14,12 +14,12 @@ router.get('/calendar', kegiatanController.getCalendar);
 router.get('/:id', kegiatanController.getById);
 
 // POST routes (Ketua, Sekretaris)
-router.post('/', requireRole(['ketua', 'sekretaris']), kegiatanController.create);
+router.post('/', requireRole(['admin', 'ketua', 'sekretaris']), kegiatanController.create);
 
 // PUT routes (Ketua, Sekretaris)
-router.put('/:id', requireRole(['ketua', 'sekretaris']), kegiatanController.update);
+router.put('/:id', requireRole(['admin', 'ketua', 'sekretaris']), kegiatanController.update);
 
 // DELETE routes (Ketua only)
-router.delete('/:id', requireRole(['ketua']), kegiatanController.delete);
+router.delete('/:id', requireRole(['admin', 'ketua']), kegiatanController.delete);
 
 export default router;

@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { useLocation } from 'wouter';
 import { User, authService } from '../services/auth.service';
+import { api } from '../services/api';
 
 interface AuthContextType {
   user: User | null;
@@ -13,31 +15,38 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [, setLocation] = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const refreshUser = async () => {
-    console.log('AuthContext: Starting refreshUser');
     try {
       const response = await authService.getCurrentUser();
-      console.log('AuthContext: getCurrentUser response:', response);
       if (response.success && response.data) {
         setUser(response.data);
       } else {
         setUser(null);
       }
-    } catch (error) {
-      console.error('AuthContext: Error in refreshUser:', error);
+    } catch {
       setUser(null);
     } finally {
       setIsLoading(false);
-      console.log('AuthContext: refreshUser completed, isLoading set to false');
     }
   };
 
   useEffect(() => {
     refreshUser();
   }, []);
+
+  useEffect(() => {
+    api.setUnauthorizedHandler(() => {
+      setUser(null);
+      setLocation('/login');
+    });
+    return () => {
+      api.setUnauthorizedHandler(null);
+    };
+  }, [setLocation]);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);

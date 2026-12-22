@@ -3,6 +3,7 @@ import { db } from '../config/db';
 import { dokumenOrganisasi } from '../db/schema/dokumen-organisasi';
 import { eq, and, or, like, desc, asc, sql, isNull, lte } from 'drizzle-orm';
 import { auditTrailService } from '../services/auditTrail.service';
+import { persistUploadedFile } from '../middlewares/upload.middleware';
 
 export class DokumenOrganisasiController {
   /**
@@ -191,9 +192,10 @@ export class DokumenOrganisasiController {
     try {
       const dokumenData = req.body;
 
-      // If uploaded file exists, attach file info
+      // If uploaded file exists, persist via storageService (Supabase Storage or local fallback)
       if (req.file) {
-        dokumenData.filePath = req.file.path;
+        const stored = await persistUploadedFile(req.file, 'dokumen-organisasi');
+        dokumenData.filePath = stored.filePath;
         dokumenData.fileName = req.file.originalname;
         dokumenData.fileSize = req.file.size;
         dokumenData.fileType = req.file.mimetype;

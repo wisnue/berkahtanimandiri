@@ -3,7 +3,8 @@ import { api, ApiResponse } from './api';
 export interface User {
   id: string;
   email: string;
-  namaLengkap: string;
+  fullName?: string;
+  namaLengkap?: string;
   noTelepon?: string;
   role: string;
   status: string;
@@ -22,6 +23,7 @@ export interface LoginRequest {
 
 export interface RegisterRequest {
   email: string;
+  nik: string;
   password: string;
   namaLengkap: string;
   noTelepon?: string;

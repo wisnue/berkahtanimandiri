@@ -14,10 +14,10 @@ router.get('/', PnbpController.getAll);
 router.get('/statistics', PnbpController.getStatistics);
 
 // Get reconciliation report
-router.get('/reconciliation', requireRole(['ketua', 'bendahara']), PnbpController.reconciliation);
+router.get('/reconciliation', requireRole(['admin', 'ketua', 'bendahara']), PnbpController.reconciliation);
 
 // Get reconciliation summary for multiple years
-router.get('/reconciliation-summary', requireRole(['ketua', 'bendahara']), PnbpController.reconciliationSummary);
+router.get('/reconciliation-summary', requireRole(['admin', 'ketua', 'bendahara']), PnbpController.reconciliationSummary);
 
 // Print bukti pembayaran PNBP per anggota per tahun
 router.get('/print/:anggotaId/:tahun', PnbpController.printBuktiPembayaran);
@@ -26,12 +26,12 @@ router.get('/print/:anggotaId/:tahun', PnbpController.printBuktiPembayaran);
 router.get('/:id', PnbpController.getById);
 
 // Generate PNBP for a year (Ketua or Bendahara only)
-router.post('/generate', requireRole(['ketua', 'bendahara']), PnbpController.generateForYear);
+router.post('/generate', requireRole(['admin', 'ketua', 'bendahara']), PnbpController.generateForYear);
 
 // Update payment status (Bendahara only)
-router.patch('/:id/payment', requireRole(['ketua', 'bendahara']), PnbpController.updatePayment);
+router.patch('/:id/payment', requireRole(['admin', 'ketua', 'bendahara']), PnbpController.updatePayment);
 
 // Delete PNBP (Ketua only)
-router.delete('/:id', requireRole(['ketua']), PnbpController.delete);
+router.delete('/:id', requireRole(['admin', 'ketua']), PnbpController.delete);
 
 export default router;

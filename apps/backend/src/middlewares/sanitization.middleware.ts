@@ -9,36 +9,61 @@ import { Request, Response, NextFunction } from 'express';
 import validator from 'validator';
 
 /**
- * Sanitize a single value (string or nested object/array)
+ * Field names that must never be modified (e.g. passwords, secrets, tokens)
  */
-function sanitizeValue(value: any): any {
+const RAW_FIELDS = new Set([
+  'password',
+  'currentPassword',
+  'oldPassword',
+  'newPassword',
+  'confirmPassword',
+  'token',
+  'resetToken',
+  'otp',
+  'totp',
+  'code',
+  'backupCode',
+  'secret',
+  '_csrf',
+  'csrfToken',
+]);
+
+/**
+ * Sanitize a single value (string or nested object/array).
+ *
+ * NOTE: We intentionally do NOT run validator.escape() globally here.
+ * - SQL injection is prevented by Drizzle ORM parameterized queries.
+ * - XSS is prevented by React's automatic output escaping (and explicit escaping in HTML emails).
+ * - Global HTML escaping corrupts passwords, URLs, descriptions, and causes double-escaping in DB/UI.
+ * Instead we strip null bytes and trim non-sensitive strings.
+ */
+function sanitizeValue(value: any, fieldName?: string): any {
   // Handle null or undefined
   if (value === null || value === undefined) {
     return value;
   }
 
+  // Never mutate sensitive fields (passwords, tokens, secrets)
+  if (fieldName && RAW_FIELDS.has(fieldName)) {
+    return typeof value === 'string' ? value.replace(/\0/g, '') : value;
+  }
+
   // Handle strings
   if (typeof value === 'string') {
-    // Trim whitespace
-    let sanitized = value.trim();
-    
-    // Escape HTML to prevent XSS
-    sanitized = validator.escape(sanitized);
-    
-    return sanitized;
+    return value.replace(/\0/g, '').trim();
   }
 
   // Handle arrays - recursively sanitize each element
   if (Array.isArray(value)) {
-    return value.map(item => sanitizeValue(item));
+    return value.map(item => sanitizeValue(item, fieldName));
   }
 
   // Handle objects - recursively sanitize each property
   if (typeof value === 'object') {
     const sanitized: any = {};
     for (const key in value) {
-      if (value.hasOwnProperty(key)) {
-        sanitized[key] = sanitizeValue(value[key]);
+      if (Object.prototype.hasOwnProperty.call(value, key)) {
+        sanitized[key] = sanitizeValue(value[key], key);
       }
     }
     return sanitized;

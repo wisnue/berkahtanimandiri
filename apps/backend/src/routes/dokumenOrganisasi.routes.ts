@@ -100,7 +100,7 @@ router.put(
  */
 router.delete(
   '/:id',
-  requireRole('admin'),
+  requireRole('admin', 'ketua'),
   DokumenOrganisasiController.delete
 );
 

@@ -1,64 +1,15 @@
 import multer from 'multer';
-import path from 'path';
 import fs from 'fs';
+import path from 'path';
+import { config } from '../config/env';
+import { storageService } from '../services/storage.service';
 
-// Ensure uploads directory exists
-const uploadsDir = path.join(process.cwd(), 'uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-// Create subdirectories for different file types
-const subdirectories = [
-  'anggota/ktp',
-  'anggota/foto',
-  'lahan/peta',
-  'lahan/sk',
-  'pnbp/bukti',
-  'keuangan/bukti',
-  'aset/foto',
-  'aset/bukti',
-  'kegiatan/foto',
-  'kegiatan/laporan',
-  'dokumen',
-];
-
-subdirectories.forEach((dir) => {
-  const fullPath = path.join(uploadsDir, dir);
-  if (!fs.existsSync(fullPath)) {
-    fs.mkdirSync(fullPath, { recursive: true });
-  }
-});
-
-// Configure storage
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    void file; // Required by multer signature but not used
-    // Get upload type from request
-    const uploadType = req.body.uploadType || 'dokumen';
-    const destinationPath = path.join(uploadsDir, uploadType);
-    
-    // Ensure directory exists
-    if (!fs.existsSync(destinationPath)) {
-      fs.mkdirSync(destinationPath, { recursive: true });
-    }
-    
-    cb(null, destinationPath);
-  },
-  filename: (req, file, cb) => {
-    void req; // Required by multer signature but not used
-    // Generate unique filename
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    const ext = path.extname(file.originalname);
-    const nameWithoutExt = path.basename(file.originalname, ext);
-    const sanitizedName = nameWithoutExt.replace(/[^a-zA-Z0-9]/g, '_');
-    cb(null, `${sanitizedName}-${uniqueSuffix}${ext}`);
-  },
-});
+// Use memory storage so uploads work on read-only serverless filesystems (Vercel)
+// and can be persisted directly to Supabase Storage (with local disk fallback in dev).
+const storage = multer.memoryStorage();
 
 // File filter
-const fileFilter = (req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
-  void req; // Required by multer signature but not used
+const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   // Allowed file types
   const allowedMimes = [
     'image/jpeg',
@@ -84,7 +35,7 @@ export const uploadConfig = {
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB max file size
+    fileSize: config.upload.maxFileSize || 5 * 1024 * 1024, // Default from env config
   },
 };
 
@@ -108,15 +59,30 @@ export const uploadFields = multer(uploadConfig).fields([
   { name: 'laporanKegiatan', maxCount: 1 },
 ]);
 
-// Helper function to delete file
+/**
+ * Persist an in-memory Multer file via storageService (Supabase Storage or local disk fallback).
+ */
+export async function persistUploadedFile(file: Express.Multer.File, uploadType: string = 'dokumen') {
+  return storageService.uploadFile(file.buffer, uploadType, file.originalname, file.mimetype);
+}
+
+// Helper function to delete file (supports Supabase Storage or legacy local paths)
 export const deleteFile = (filePath: string): void => {
+  void storageService.deleteFile(filePath);
   const fullPath = path.join(process.cwd(), filePath);
   if (fs.existsSync(fullPath)) {
-    fs.unlinkSync(fullPath);
+    try {
+      fs.unlinkSync(fullPath);
+    } catch {
+      // Ignore on read-only serverless filesystems
+    }
   }
 };
 
 // Helper function to get file URL
 export const getFileUrl = (filePath: string): string => {
+  if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
+    return filePath;
+  }
   return `/uploads/${filePath.replace(/\\/g, '/')}`;
 };

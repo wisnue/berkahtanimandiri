@@ -1,5 +1,6 @@
 // User Roles
 export const USER_ROLES = {
+  ADMIN: 'admin',
   KETUA: 'ketua',
   SEKRETARIS: 'sekretaris',
   BENDAHARA: 'bendahara',
@@ -7,6 +8,17 @@ export const USER_ROLES = {
 } as const;
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
+
+/**
+ * Official RBAC permission groups matching README & backend routes
+ */
+export const ROLE_GROUPS = {
+  ADMIN_ONLY: ['admin'] as const,
+  LEADERSHIP: ['admin', 'ketua'] as const,
+  SEKRETARIAT: ['admin', 'ketua', 'sekretaris'] as const,
+  KEUANGAN: ['admin', 'ketua', 'bendahara'] as const,
+  KEUANGAN_READ: ['admin', 'ketua', 'bendahara', 'sekretaris'] as const,
+} as const;
 
 // Anggota Status
 export const ANGGOTA_STATUS = {

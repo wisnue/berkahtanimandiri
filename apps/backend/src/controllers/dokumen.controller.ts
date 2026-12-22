@@ -3,6 +3,7 @@ import { db } from '../config/db';
 import { dokumen, users } from '../db/schema';
 import { eq, ilike, or, and, sql, isNull } from 'drizzle-orm';
 import { auditTrailService } from '../services/auditTrail.service';
+import { persistUploadedFile } from '../middlewares/upload.middleware';
 
 export const dokumenController = {
   // Get all dokumen with filters and pagination
@@ -234,6 +235,8 @@ export const dokumenController = {
         });
       }
 
+      const storedFile = await persistUploadedFile(file, 'dokumen');
+
       const [newDokumen] = await db
         .insert(dokumen)
         .values({
@@ -247,8 +250,8 @@ export const dokumenController = {
           tanggalKadaluarsa: tanggalKadaluarsa ? new Date(tanggalKadaluarsa) : null,
           penerbitDokumen,
           deskripsi,
-          fileName: file.filename,
-          filePath: file.path,
+          fileName: file.originalname,
+          filePath: storedFile.filePath,
           fileSize: file.size.toString(),
           fileType: file.mimetype,
           statusDokumen: statusDokumen || 'aktif',

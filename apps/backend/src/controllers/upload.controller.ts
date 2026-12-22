@@ -1,10 +1,9 @@
 import { Request, Response } from 'express';
-import path from 'path';
-import { getFileUrl } from '../middlewares/upload.middleware';
+import { persistUploadedFile } from '../middlewares/upload.middleware';
 
 export const uploadController = {
   // Single file upload
-  uploadSingle(req: Request, res: Response) {
+  async uploadSingle(req: Request, res: Response) {
     try {
       if (!req.file) {
         return res.status(400).json({
@@ -14,17 +13,18 @@ export const uploadController = {
       }
 
       const uploadType = req.body.uploadType || 'dokumen';
-      const relativePath = path.join(uploadType, req.file.filename).replace(/\\/g, '/');
+      const stored = await persistUploadedFile(req.file, uploadType);
 
       res.json({
         success: true,
         message: 'File berhasil diupload',
         data: {
           fileName: req.file.originalname,
-          filePath: relativePath,
-          fileUrl: getFileUrl(relativePath),
+          filePath: stored.filePath,
+          fileUrl: stored.fileUrl,
           fileSize: req.file.size.toString(),
           fileType: req.file.mimetype,
+          provider: stored.provider,
         },
       });
     } catch (error) {
@@ -37,7 +37,7 @@ export const uploadController = {
   },
 
   // Multiple files upload
-  uploadMultiple(req: Request, res: Response) {
+  async uploadMultiple(req: Request, res: Response) {
     try {
       if (!req.files || !Array.isArray(req.files) || req.files.length === 0) {
         return res.status(400).json({
@@ -47,16 +47,19 @@ export const uploadController = {
       }
 
       const uploadType = req.body.uploadType || 'dokumen';
-      const uploadedFiles = req.files.map((file) => {
-        const relativePath = path.join(uploadType, file.filename).replace(/\\/g, '/');
-        return {
-          fileName: file.originalname,
-          filePath: relativePath,
-          fileUrl: getFileUrl(relativePath),
-          fileSize: file.size.toString(),
-          fileType: file.mimetype,
-        };
-      });
+      const uploadedFiles = await Promise.all(
+        req.files.map(async (file) => {
+          const stored = await persistUploadedFile(file, uploadType);
+          return {
+            fileName: file.originalname,
+            filePath: stored.filePath,
+            fileUrl: stored.fileUrl,
+            fileSize: file.size.toString(),
+            fileType: file.mimetype,
+            provider: stored.provider,
+          };
+        })
+      );
 
       res.json({
         success: true,
@@ -73,7 +76,7 @@ export const uploadController = {
   },
 
   // Upload with fields (for forms with multiple file inputs)
-  uploadFields(req: Request, res: Response) {
+  async uploadFields(req: Request, res: Response) {
     try {
       if (!req.files || typeof req.files !== 'object') {
         return res.status(400).json({
@@ -85,21 +88,24 @@ export const uploadController = {
       const uploadType = req.body.uploadType || 'dokumen';
       const uploadedFiles: Record<string, any> = {};
 
-      Object.keys(req.files).forEach((fieldName) => {
+      for (const fieldName of Object.keys(req.files)) {
         const files = (req.files as any)[fieldName];
         if (Array.isArray(files)) {
-          uploadedFiles[fieldName] = files.map((file: Express.Multer.File) => {
-            const relativePath = path.join(uploadType, file.filename).replace(/\\/g, '/');
-            return {
-              fileName: file.originalname,
-              filePath: relativePath,
-              fileUrl: getFileUrl(relativePath),
-              fileSize: file.size.toString(),
-              fileType: file.mimetype,
-            };
-          });
+          uploadedFiles[fieldName] = await Promise.all(
+            files.map(async (file: Express.Multer.File) => {
+              const stored = await persistUploadedFile(file, uploadType);
+              return {
+                fileName: file.originalname,
+                filePath: stored.filePath,
+                fileUrl: stored.fileUrl,
+                fileSize: file.size.toString(),
+                fileType: file.mimetype,
+                provider: stored.provider,
+              };
+            })
+          );
         }
-      });
+      }
 
       res.json({
         success: true,

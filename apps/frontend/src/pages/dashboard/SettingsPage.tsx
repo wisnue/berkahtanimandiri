@@ -67,14 +67,15 @@ export function SettingsPage() {
   const [systemError, setSystemError] = useState<string | null>(null);
   const [orgError, setOrgError] = useState<string | null>(null);
   
-  // User Roles State
-  const roles = [
-    { id: 1, name: 'Admin', permissions: ['all'], users: 1, color: 'red' },
-    { id: 2, name: 'Ketua', permissions: ['view', 'create', 'edit', 'verify'], users: 1, color: 'blue' },
-    { id: 3, name: 'Sekretaris', permissions: ['view', 'create', 'edit'], users: 2, color: 'green' },
-    { id: 4, name: 'Bendahara', permissions: ['view', 'create', 'edit'], users: 1, color: 'yellow' },
-    { id: 5, name: 'Anggota', permissions: ['view'], users: 25, color: 'gray' },
-  ];
+  // User Roles State (loaded dynamically from /settings/roles)
+  const ROLE_COLORS: Record<string, string> = {
+    admin: 'red',
+    ketua: 'blue',
+    sekretaris: 'green',
+    bendahara: 'yellow',
+    anggota: 'gray',
+  };
+  const [roles, setRoles] = useState<Array<{ id: number; key?: string; name: string; permissions: string[]; users: number; color: string }>>([]);
   
   // Backup State
   const [backupHistory, setBackupHistory] = useState<BackupItem[]>([]);
@@ -93,7 +94,7 @@ export function SettingsPage() {
   
   // Organization Settings State
   const [orgSettings, setOrgSettings] = useState<OrganizationSettings>({
-    organizationName: 'Kelompok Tani Hutan Bina Taruna Mandiri',
+    organizationName: 'Kelompok Tani Hutan Berkah Tani Mandiri',
     organizationShortName: 'KTH BTM',
     organizationAddress: '',
     organizationPhone: '',
@@ -113,12 +114,33 @@ export function SettingsPage() {
   // Load data on mount
   useEffect(() => {
     if (user?.role === 'admin') {
+      loadRoles();
       loadSystemSettings();
       loadOrganizationSettings();
       loadBackupHistory();
       loadBackupStatistics();
     }
   }, [user]);
+
+  const loadRoles = async () => {
+    try {
+      const res = await api.get<Array<{ id: number; key?: string; name: string; permissions: string[]; userCount: number }>>('/settings/roles');
+      if (res.success && Array.isArray(res.data)) {
+        setRoles(
+          res.data.map((r) => ({
+            id: r.id,
+            key: r.key,
+            name: r.name,
+            permissions: r.permissions,
+            users: r.userCount ?? 0,
+            color: ROLE_COLORS[(r.key || r.name).toLowerCase()] || 'gray',
+          }))
+        );
+      }
+    } catch {
+      // Leave roles empty if request fails
+    }
+  };
 
   useEffect(() => {
     if (activeTab === 'audit' && user?.role === 'admin') {

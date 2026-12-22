@@ -13,6 +13,7 @@ export default function RegisterPage() {
 
   const [form, setForm] = useState({
     namaLengkap: '',
+    nik: '',
     email: '',
     noTelepon: '',
     password: '',
@@ -28,6 +29,11 @@ export default function RegisterPage() {
     setError('');
     setSuccess('');
 
+    if (!/^\d{16}$/.test(form.nik.trim())) {
+      setError('NIK harus terdiri dari 16 digit angka.');
+      return;
+    }
+
     if (form.password !== form.konfirmasiPassword) {
       setError('Password dan konfirmasi password tidak cocok.');
       return;
@@ -40,14 +46,23 @@ export default function RegisterPage() {
 
     setIsLoading(true);
     try {
-      await authService.register({
+      const response = await authService.register({
         namaLengkap: form.namaLengkap,
+        nik: form.nik.trim(),
         email: form.email,
         noTelepon: form.noTelepon || undefined,
         password: form.password,
       });
-      setSuccess('Registrasi berhasil! Silakan login dengan akun Anda.');
-      setTimeout(() => setLocation('/login'), 2000);
+      if (!response.success) {
+        const detail = response.errors?.map((err) => err.message).join(' ');
+        setError(detail || response.message || 'Registrasi gagal. Silakan coba lagi.');
+        return;
+      }
+      setSuccess(
+        response.message ||
+          'Registrasi diterima. Akun Anda menunggu verifikasi dan aktivasi oleh Admin/Ketua.'
+      );
+      setTimeout(() => setLocation('/login'), 3000);
     } catch (err: any) {
       setError(err.message || 'Registrasi gagal. Silakan coba lagi.');
     } finally {
@@ -97,6 +112,18 @@ export default function RegisterPage() {
                 name="namaLengkap"
                 placeholder="Masukkan nama lengkap Anda"
                 value={form.namaLengkap}
+                onChange={handleChange}
+                required
+              />
+
+              <Input
+                label="NIK (16 Digit)"
+                type="text"
+                name="nik"
+                inputMode="numeric"
+                maxLength={16}
+                placeholder="Masukkan 16 digit NIK"
+                value={form.nik}
                 onChange={handleChange}
                 required
               />

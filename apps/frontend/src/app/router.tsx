@@ -65,7 +65,7 @@ export function AppRouter() {
           </ProtectedRoute>
         </Route>
         <Route path="/keuangan">
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['admin', 'ketua', 'bendahara', 'sekretaris']}>
             <KeuanganPage />
           </ProtectedRoute>
         </Route>
@@ -85,7 +85,7 @@ export function AppRouter() {
           </ProtectedRoute>
         </Route>
         <Route path="/settings">
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['admin']}>
             <SettingsPage />
           </ProtectedRoute>
         </Route>
@@ -95,17 +95,17 @@ export function AppRouter() {
           </ProtectedRoute>
         </Route>
         <Route path="/audit-trail">
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['admin']}>
             <AuditTrailPage />
           </ProtectedRoute>
         </Route>
         <Route path="/buku-kas">
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['admin', 'ketua', 'bendahara']}>
             <BukuKasPage />
           </ProtectedRoute>
         </Route>
         <Route path="/rekonsiliasi-pnbp">
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={['admin', 'ketua', 'bendahara']}>
             <RekonsiliasipnbpPage />
           </ProtectedRoute>
         </Route>

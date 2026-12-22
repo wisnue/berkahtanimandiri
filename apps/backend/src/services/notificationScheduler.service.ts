@@ -13,6 +13,11 @@ class NotificationSchedulerService {
    * Runs daily at 8:00 AM to check for expiring documents
    */
   start() {
+    if (process.env.VERCEL === '1') {
+      console.log('ℹ️  Skipping notification scheduler in Vercel serverless environment');
+      return;
+    }
+
     // Schedule: Every day at 8:00 AM
     // Cron format: minute hour day month dayOfWeek
     this.cronJob = cron.schedule('0 8 * * *', async () => {

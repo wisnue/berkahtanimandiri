@@ -36,7 +36,7 @@ router.get('/me', authenticate, AuthController.me);
  * @desc    Register new user
  * @access  Public
  */
-router.post('/register', AuthController.register);
+router.post('/register', strictRateLimiter, AuthController.register);
 
 /**
  * @route   PUT /api/auth/change-password
@@ -106,6 +106,6 @@ router.post('/forgot-password', strictRateLimiter, AuthController.forgotPassword
  * @desc    Reset password using token
  * @access  Public
  */
-router.post('/reset-password', AuthController.resetPassword);
+router.post('/reset-password', strictRateLimiter, AuthController.resetPassword);
 
 export default router;

@@ -1,13 +1,13 @@
 import cron from 'node-cron';
 import { db } from '../config/db';
 import { backupSchedules, backupHistory } from '../db/schema/settings';
-import { eq, desc, and, lt } from 'drizzle-orm';
-import { exec } from 'child_process';
+import { eq, desc, and, lt, isNull } from 'drizzle-orm';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 
-const execPromise = promisify(exec);
+const execFilePromise = promisify(execFile);
 
 interface BackupSchedule {
   id: number;
@@ -38,6 +38,11 @@ class AutoBackupScheduler {
    * Initialize scheduler - load all active schedules from database
    */
   async initialize(): Promise<void> {
+    if (process.env.VERCEL === '1') {
+      console.log('ℹ️  Skipping backup scheduler in Vercel serverless environment (managed by Supabase)');
+      return;
+    }
+
     if (this.isInitialized) {
       console.log('⚠️ Backup scheduler already initialized');
       return;
@@ -146,21 +151,24 @@ class AutoBackupScheduler {
 
       // Get database connection info from environment
       const dbUrl = process.env.DATABASE_URL || '';
-      const match = dbUrl.match(/postgresql:\/\/([^:]+):([^@]+)@([^:]+):(\d+)\/(.+)/);
-      
-      if (!match) {
+      const parsedUrl = new URL(dbUrl);
+      const user = decodeURIComponent(parsedUrl.username);
+      const password = decodeURIComponent(parsedUrl.password);
+      const host = parsedUrl.hostname;
+      const port = parsedUrl.port || '5432';
+      const database = parsedUrl.pathname.replace(/^\//, '');
+
+      if (!host || !database) {
         throw new Error('Invalid DATABASE_URL format');
       }
 
-      const [, user, password, host, port, database] = match;
-
-      // Execute pg_dump
-      const command = `pg_dump -h ${host} -p ${port} -U ${user} -d ${database} -F c -f "${filePath}"`;
-      
-      // Set PGPASSWORD environment variable
-      await execPromise(command, {
-        env: { ...process.env, PGPASSWORD: password },
-      });
+      await execFilePromise(
+        'pg_dump',
+        ['-h', host, '-p', port, '-U', user, '-d', database, '-F', 'c', '-f', filePath],
+        {
+          env: { ...process.env, PGPASSWORD: password },
+        }
+      );
 
       // Get file size
       const stats = await fs.stat(filePath);
@@ -275,7 +283,7 @@ class AutoBackupScheduler {
     const backups = await db
       .select()
       .from(backupHistory)
-      .where(eq(backupHistory.deletedAt, null as any))
+      .where(isNull(backupHistory.deletedAt))
       .orderBy(desc(backupHistory.createdAt))
       .limit(limit)
       .offset(offset);
@@ -290,7 +298,7 @@ class AutoBackupScheduler {
     const allBackups = await db
       .select()
       .from(backupHistory)
-      .where(eq(backupHistory.deletedAt, null as any));
+      .where(isNull(backupHistory.deletedAt));
 
     const totalBackups = allBackups.length;
     const successfulBackups = allBackups.filter(b => b.status === 'success').length;

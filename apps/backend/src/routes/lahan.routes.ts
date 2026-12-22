@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { LahanController } from '../controllers/lahan.controller';
-import { authenticate } from '../middlewares/auth.middleware';
-import { authorize } from '../middlewares/roles.middleware';
+// Import unified RBAC middleware
+import { requireAuth, requireRole } from '../middlewares/auth.middleware';
 
 const router = Router();
 
 // All routes require authentication
-router.use(authenticate);
+router.use(requireAuth);
 
 /**
  * @route   GET /api/lahan
@@ -41,20 +41,20 @@ router.get('/:id', LahanController.getById);
  * @desc    Create new lahan
  * @access  Private (Admin/Ketua/Sekretaris)
  */
-router.post('/', authorize(['ketua', 'sekretaris']), LahanController.create);
+router.post('/', requireRole(['admin', 'ketua', 'sekretaris']), LahanController.create);
 
 /**
  * @route   PUT /api/lahan/:id
  * @desc    Update lahan
  * @access  Private (Admin/Ketua/Sekretaris)
  */
-router.put('/:id', authorize(['ketua', 'sekretaris']), LahanController.update);
+router.put('/:id', requireRole(['admin', 'ketua', 'sekretaris']), LahanController.update);
 
 /**
  * @route   DELETE /api/lahan/:id
  * @desc    Delete lahan
  * @access  Private (Admin only)
  */
-router.delete('/:id', authorize(['ketua']), LahanController.delete);
+router.delete('/:id', requireRole(['admin', 'ketua']), LahanController.delete);
 
 export default router;

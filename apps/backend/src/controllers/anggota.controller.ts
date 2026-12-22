@@ -25,6 +25,11 @@ export class AnggotaController {
       // Build where conditions
       const whereConditions = [];
 
+      // Personal data isolation: anggota role may only read their own record
+      if (req.user?.role === 'anggota') {
+        whereConditions.push(eq(anggota.userId, req.user.id));
+      }
+
       if (search) {
         whereConditions.push(
           or(
@@ -94,6 +99,13 @@ export class AnggotaController {
         return res.status(404).json({
           success: false,
           message: 'Anggota tidak ditemukan',
+        });
+      }
+
+      if (req.user?.role === 'anggota' && data.userId !== req.user.id) {
+        return res.status(403).json({
+          success: false,
+          message: 'Anda tidak memiliki akses ke data anggota ini',
         });
       }
 

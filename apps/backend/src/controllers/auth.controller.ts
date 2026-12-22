@@ -1,17 +1,20 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
+import validator from 'validator';
 import { db } from '../db';
 import { users } from '../db/schema/users';
-import { eq } from 'drizzle-orm';
+import { passwordResetTokens } from '../db/schema/auth';
+import { eq, and, isNull, gt } from 'drizzle-orm';
 import * as twoFactorService from '../services/twoFactor.service';
 import * as passwordPolicyService from '../services/passwordPolicy.service';
 import { initSessionHistory } from '../middlewares/session.middleware';
 import * as loginAttemptsService from '../services/loginAttempts.service';
 import { emailService } from '../services/email.service';
 
-// In-memory store for reset tokens: token -> { userId, expiry }
-const resetTokenStore = new Map<string, { userId: string; expiry: number }>();
+function hashResetToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 
 export class AuthController {
   /**
@@ -85,8 +88,23 @@ export class AuthController {
         });
       }
 
-      // Verify password
-      const isValidPassword = await bcrypt.compare(password, user.password);
+      // Verify password (with legacy fallback for accounts hashed while global validator.escape() was active)
+      let isValidPassword = await bcrypt.compare(password, user.password);
+      if (!isValidPassword) {
+        const escapedPassword = validator.escape(password.trim());
+        if (escapedPassword !== password) {
+          const matchesLegacyEscaped = await bcrypt.compare(escapedPassword, user.password);
+          if (matchesLegacyEscaped) {
+            isValidPassword = true;
+            // Transparently re-hash raw password so future logins don't rely on legacy escaping
+            const rehashed = await bcrypt.hash(password, 10);
+            await db
+              .update(users)
+              .set({ password: rehashed, updatedAt: new Date() })
+              .where(eq(users.id, user.id));
+          }
+        }
+      }
 
       if (!isValidPassword) {
         // Log failed login attempt
@@ -250,16 +268,41 @@ export class AuthController {
    */
   static async register(req: Request, res: Response) {
     try {
-      const { email, password, namaLengkap, noTelepon } = req.body;
+      const { email, password, namaLengkap, noTelepon, nik } = req.body;
 
-      if (!email || !password || !namaLengkap) {
+      if (!email || !password || !namaLengkap || !nik) {
         return res.status(400).json({
           success: false,
-          message: 'Email, password, dan nama lengkap wajib diisi',
+          message: 'Email, NIK, password, dan nama lengkap wajib diisi',
         });
       }
 
-      // Check if email already exists
+      if (!validator.isEmail(email)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Format email tidak valid',
+        });
+      }
+
+      const normalizedNik = String(nik).trim();
+      if (!/^\d{16}$/.test(normalizedNik)) {
+        return res.status(400).json({
+          success: false,
+          message: 'NIK harus terdiri dari 16 digit angka',
+        });
+      }
+
+      // Enforce strong password policy
+      const passwordValidation = passwordPolicyService.validatePasswordStrength(password);
+      if (!passwordValidation.isValid) {
+        return res.status(400).json({
+          success: false,
+          message: 'Password tidak memenuhi persyaratan keamanan',
+          errors: passwordValidation.errors,
+        });
+      }
+
+      // Check if email or NIK already exists
       const [existingUser] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
       if (existingUser) {
@@ -269,19 +312,28 @@ export class AuthController {
         });
       }
 
+      const [existingNik] = await db.select().from(users).where(eq(users.nik, normalizedNik)).limit(1);
+      if (existingNik) {
+        return res.status(409).json({
+          success: false,
+          message: 'NIK sudah terdaftar',
+        });
+      }
+
       // Hash password
       const hashedPassword = await bcrypt.hash(password, 10);
 
-      // Create user
+      // Create user as inactive until verified/approved by admin or ketua
+      const baseUsername = email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '');
       const [newUser] = await db.insert(users).values({
-        nik: email.split('@')[0], // Generate NIK from email temporarily
-        username: email.split('@')[0],
+        nik: normalizedNik,
+        username: `${baseUsername}-${crypto.randomBytes(2).toString('hex')}`,
         email,
         password: hashedPassword,
         fullName: namaLengkap,
         phone: noTelepon,
         role: 'anggota',
-        isActive: true,
+        isActive: false,
         twoFactorEnabled: false,
         loginAttempts: '0',
       }).returning();
@@ -291,7 +343,7 @@ export class AuthController {
 
       return res.status(201).json({
         success: true,
-        message: 'Registrasi berhasil',
+        message: 'Registrasi diterima. Akun Anda menunggu verifikasi dan aktivasi oleh Admin/Ketua.',
         data: userData,
       });
     } catch (error) {
@@ -542,8 +594,23 @@ export class AuthController {
         });
       }
 
-      // Verify password
-      const isValidPassword = await bcrypt.compare(password, user.password);
+      // Verify password (with legacy fallback for accounts hashed while global validator.escape() was active)
+      let isValidPassword = await bcrypt.compare(password, user.password);
+      if (!isValidPassword) {
+        const escapedPassword = validator.escape(password.trim());
+        if (escapedPassword !== password) {
+          const matchesLegacyEscaped = await bcrypt.compare(escapedPassword, user.password);
+          if (matchesLegacyEscaped) {
+            isValidPassword = true;
+            // Transparently re-hash raw password so future logins don't rely on legacy escaping
+            const rehashed = await bcrypt.hash(password, 10);
+            await db
+              .update(users)
+              .set({ password: rehashed, updatedAt: new Date() })
+              .where(eq(users.id, user.id));
+          }
+        }
+      }
 
       if (!isValidPassword) {
         return res.status(401).json({
@@ -787,10 +854,16 @@ export class AuthController {
       const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
       if (user) {
-        // Generate secure token
+        // Generate secure random token and store only its SHA-256 hash in PostgreSQL
         const token = crypto.randomBytes(32).toString('hex');
-        const expiry = Date.now() + 60 * 60 * 1000; // 1 hour
-        resetTokenStore.set(token, { userId: user.id, expiry });
+        const tokenHash = hashResetToken(token);
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+        await db.insert(passwordResetTokens).values({
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        });
 
         // Build reset URL
         const appUrl = process.env.APP_URL || process.env.CORS_ORIGIN?.split(',')[0] || 'http://localhost:5173';
@@ -848,17 +921,29 @@ export class AuthController {
         });
       }
 
-      if (password.length < 8) {
+      const passwordValidation = passwordPolicyService.validatePasswordStrength(password);
+      if (!passwordValidation.isValid) {
         return res.status(400).json({
           success: false,
-          message: 'Password minimal 8 karakter',
+          message: 'Password baru tidak memenuhi persyaratan keamanan',
+          errors: passwordValidation.errors,
         });
       }
 
-      const entry = resetTokenStore.get(token);
+      const tokenHash = hashResetToken(token);
+      const [entry] = await db
+        .select()
+        .from(passwordResetTokens)
+        .where(
+          and(
+            eq(passwordResetTokens.tokenHash, tokenHash),
+            isNull(passwordResetTokens.usedAt),
+            gt(passwordResetTokens.expiresAt, new Date())
+          )
+        )
+        .limit(1);
 
-      if (!entry || Date.now() > entry.expiry) {
-        resetTokenStore.delete(token);
+      if (!entry) {
         return res.status(400).json({
           success: false,
           message: 'Link reset password tidak valid atau sudah kadaluarsa. Silakan minta link baru.',
@@ -870,11 +955,14 @@ export class AuthController {
 
       await db
         .update(users)
-        .set({ password: hashed, updatedAt: new Date() })
+        .set({ password: hashed, passwordChangedAt: new Date(), updatedAt: new Date() })
         .where(eq(users.id, entry.userId));
 
-      // Invalidate the token
-      resetTokenStore.delete(token);
+      // Mark token as used so it cannot be replayed
+      await db
+        .update(passwordResetTokens)
+        .set({ usedAt: new Date() })
+        .where(eq(passwordResetTokens.id, entry.id));
 
       return res.status(200).json({
         success: true,

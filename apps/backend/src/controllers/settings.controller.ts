@@ -15,6 +15,9 @@ import {
   systemHealthMetrics,
 } from '../db/schema/settings';
 import { eq, desc, and, sql, gte, lte, isNull } from 'drizzle-orm';
+import { users } from '../db/schema/users';
+import { emailService } from '../services/email.service';
+import { notificationScheduler } from '../services/notificationScheduler.service';
 import { autoBackupScheduler } from '../services/autoBackupScheduler.service';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -424,9 +427,9 @@ export const restoreBackup = async (
       userAgent,
     });
 
-    res.json({
+    res.status(501).json({
       success: false,
-      message: 'Restore functionality not yet implemented - this is a critical operation',
+      message: 'Fitur restore database lokal dinonaktifkan pada deployment serverless. Gunakan Point-in-Time Recovery / Backup di dashboard Supabase.',
     });
   } catch (error) {
     next(error);
@@ -717,13 +720,23 @@ export const getRoles = async (
   next: NextFunction
 ) => {
   try {
-    // TODO: Implement with database
+    const counts = await db
+      .select({
+        role: users.role,
+        userCount: sql<number>`count(*)::int`,
+      })
+      .from(users)
+      .where(isNull(users.deletedAt))
+      .groupBy(users.role);
+
+    const countMap = new Map(counts.map((c) => [c.role.toLowerCase(), Number(c.userCount)]));
+
     const roles = [
-      { id: 1, name: 'Admin', permissions: ['all'], userCount: 1 },
-      { id: 2, name: 'Ketua', permissions: ['view', 'create', 'edit', 'verify'], userCount: 1 },
-      { id: 3, name: 'Sekretaris', permissions: ['view', 'create', 'edit'], userCount: 2 },
-      { id: 4, name: 'Bendahara', permissions: ['view', 'create', 'edit'], userCount: 1 },
-      { id: 5, name: 'Anggota', permissions: ['view'], userCount: 25 },
+      { id: 1, key: 'admin', name: 'Admin', permissions: ['all'], userCount: countMap.get('admin') || 0 },
+      { id: 2, key: 'ketua', name: 'Ketua', permissions: ['view', 'create', 'edit', 'verify', 'delete'], userCount: countMap.get('ketua') || 0 },
+      { id: 3, key: 'sekretaris', name: 'Sekretaris', permissions: ['anggota', 'lahan', 'dokumen', 'kegiatan'], userCount: countMap.get('sekretaris') || 0 },
+      { id: 4, key: 'bendahara', name: 'Bendahara', permissions: ['keuangan', 'buku_kas', 'pnbp', 'aset'], userCount: countMap.get('bendahara') || 0 },
+      { id: 5, key: 'anggota', name: 'Anggota', permissions: ['view_own'], userCount: countMap.get('anggota') || 0 },
     ];
     
     res.json({
@@ -736,18 +749,17 @@ export const getRoles = async (
 };
 
 /**
- * Create new role
+ * Create new role (disabled — system uses fixed RBAC matrix)
  */
 export const createRole = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    // TODO: Implement with database
-    res.json({
-      success: true,
-      message: 'Role creation not yet implemented',
+    res.status(501).json({
+      success: false,
+      message: 'Manajemen role dinamis belum diaktifkan. Sistem saat ini menggunakan 5 role RBAC tetap.',
     });
   } catch (error) {
     next(error);
@@ -755,18 +767,17 @@ export const createRole = async (
 };
 
 /**
- * Update role
+ * Update role (disabled — system uses fixed RBAC matrix)
  */
 export const updateRole = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    // TODO: Implement with database
-    res.json({
-      success: true,
-      message: 'Role update not yet implemented',
+    res.status(501).json({
+      success: false,
+      message: 'Manajemen role dinamis belum diaktifkan. Sistem saat ini menggunakan 5 role RBAC tetap.',
     });
   } catch (error) {
     next(error);
@@ -774,18 +785,17 @@ export const updateRole = async (
 };
 
 /**
- * Delete role
+ * Delete role (disabled — system uses fixed RBAC matrix)
  */
 export const deleteRole = async (
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction
 ) => {
   try {
-    // TODO: Implement with database
-    res.json({
-      success: true,
-      message: 'Role deletion not yet implemented',
+    res.status(501).json({
+      success: false,
+      message: 'Manajemen role dinamis belum diaktifkan. Sistem saat ini menggunakan 5 role RBAC tetap.',
     });
   } catch (error) {
     next(error);
@@ -801,10 +811,25 @@ export const testEmail = async (
   next: NextFunction
 ) => {
   try {
-    // TODO: Implement email testing
+    const targetEmail = req.body?.to || req.user?.email;
+    if (!targetEmail || typeof targetEmail !== 'string') {
+      return res.status(400).json({
+        success: false,
+        message: 'Alamat email tujuan wajib diisi',
+      });
+    }
+
+    const sent = await emailService.sendTestEmail(targetEmail);
+    if (!sent) {
+      return res.status(503).json({
+        success: false,
+        message: 'Email gagal dikirim. Pastikan EMAIL_HOST, EMAIL_USER, dan EMAIL_PASS sudah dikonfigurasi dengan benar.',
+      });
+    }
+
     res.json({
       success: true,
-      message: 'Email test functionality not yet implemented',
+      message: `Email pengujian berhasil dikirim ke ${targetEmail}`,
     });
   } catch (error) {
     next(error);
@@ -820,10 +845,10 @@ export const triggerExpiryNotifications = async (
   next: NextFunction
 ) => {
   try {
-    // TODO: Implement notification triggering
+    await notificationScheduler.triggerManualCheck();
     res.json({
       success: true,
-      message: 'Notification trigger functionality not yet implemented',
+      message: 'Pemeriksaan dokumen akan kadaluarsa berhasil dijalankan',
     });
   } catch (error) {
     next(error);

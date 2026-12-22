@@ -15,7 +15,7 @@ router.use(requireAuth);
  */
 router.get(
   '/',
-  requireRole(['ketua', 'bendahara']),
+  requireRole(['admin', 'ketua', 'bendahara']),
   BukuKasController.getBukuKas
 );
 
@@ -26,7 +26,7 @@ router.get(
  */
 router.get(
   '/current-balance',
-  requireRole(['ketua', 'bendahara']),
+  requireRole(['admin', 'ketua', 'bendahara']),
   BukuKasController.getCurrentBalance
 );
 
@@ -38,7 +38,7 @@ router.get(
  */
 router.get(
   '/validate',
-  requireRole(['ketua', 'bendahara']),
+  requireRole(['admin', 'ketua', 'bendahara']),
   BukuKasController.validateCashFlow
 );
 

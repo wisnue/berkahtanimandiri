@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
 import { MainLayout } from '@/components/layout/MainLayout';
+import { LiveClock } from '@/components/dashboard/LiveClock';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 import { Button } from '@/components/ui/button';
 import {
   Users, MapPin, Receipt, TrendingUp, Activity, RefreshCw, Calendar,
-  Clock, User as UserIcon, Wallet, FileText, Shield, BookOpen,
+  User as UserIcon, Wallet, FileText, Shield, BookOpen,
   ChevronRight, ArrowUpRight, ArrowDownRight, AlertTriangle, CheckCircle2,
 } from 'lucide-react';
 import {
@@ -12,11 +14,11 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell,
 } from 'recharts';
 import { formatCurrency } from '@/lib/utils';
-import { anggotaService, type AnggotaStatistics } from '@/services/anggota.service';
-import { lahanService, type LahanStatistics } from '@/services/lahan.service';
-import pnbpService, { type PnbpStatistics } from '@/services/pnbp.service';
-import keuanganService, { type KeuanganStatistics, type MonthlyReport } from '@/services/keuangan.service';
-import { authService, type User } from '@/services/auth.service';
+import { useAuth } from '@/app/AuthContext';
+import { anggotaService } from '@/services/anggota.service';
+import { lahanService } from '@/services/lahan.service';
+import pnbpService from '@/services/pnbp.service';
+import keuanganService from '@/services/keuangan.service';
 
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
 const ANGGOTA_COLORS = ['#10b981', '#f59e0b'];
@@ -28,16 +30,6 @@ function getGreeting() {
   if (hour < 15) return 'Selamat siang';
   if (hour < 18) return 'Selamat sore';
   return 'Selamat malam';
-}
-
-function getCurrentDateTime() {
-  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const now = new Date();
-  return {
-    date: `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`,
-    time: `${String(now.getHours()).padStart(2, '0')}.${String(now.getMinutes()).padStart(2, '0')}.${String(now.getSeconds()).padStart(2, '0')}`,
-  };
 }
 
 function formatShort(n: number): string {
@@ -78,64 +70,46 @@ const PieLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) 
 
 export default function DashboardPage() {
   const [, navigate] = useLocation();
-  const [user, setUser] = useState<User | null>(null);
-  const [anggotaStats, setAnggotaStats] = useState<AnggotaStatistics | null>(null);
-  const [lahanStats, setLahanStats] = useState<LahanStatistics | null>(null);
-  const [pnbpStats, setPnbpStats] = useState<PnbpStatistics | null>(null);
-  const [keuanganStats, setKeuanganStats] = useState<KeuanganStatistics | null>(null);
-  const [monthlyReport, setMonthlyReport] = useState<MonthlyReport[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [currentTime, setCurrentTime] = useState(getCurrentDateTime());
+  const { user } = useAuth();
 
-  useEffect(() => { loadData(); }, []);
-
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(getCurrentDateTime()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [userRes, anggotaRes, lahanRes, pnbpRes, keuanganRes, monthlyRes] = await Promise.all([
-        authService.getCurrentUser(),
+  const { data, isLoading, isFetching, refetch } = useQuery({
+    queryKey: ['dashboard-summary'],
+    queryFn: async () => {
+      const [anggotaRes, lahanRes, pnbpRes, keuanganRes, monthlyRes] = await Promise.all([
         anggotaService.getStatistics(),
         lahanService.getStatistics(),
         pnbpService.getStatistics(),
         keuanganService.getStatistics(),
         keuanganService.getMonthlyReport(),
       ]);
-      if (userRes.success) setUser(userRes.data);
-      if (anggotaRes.success) setAnggotaStats(anggotaRes.data);
-      if (lahanRes.success) setLahanStats(lahanRes.data);
-      if (pnbpRes.success) setPnbpStats(pnbpRes.data);
-      if (keuanganRes.success) setKeuanganStats(keuanganRes.data);
-      if (monthlyRes.success) setMonthlyReport(monthlyRes.data);
-    } catch (err) {
-      console.error('Dashboard loadData error:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  if (loading) {
+      return {
+        anggotaStats: anggotaRes.success ? anggotaRes.data : null,
+        lahanStats: lahanRes.success ? lahanRes.data : null,
+        pnbpStats: pnbpRes.success ? pnbpRes.data : null,
+        keuanganStats: keuanganRes.success ? keuanganRes.data : null,
+        monthlyReport: monthlyRes.success ? monthlyRes.data : [],
+      };
+    },
+    enabled: !!user,
+  });
+
+  const anggotaStats = data?.anggotaStats ?? null;
+  const lahanStats = data?.lahanStats ?? null;
+  const pnbpStats = data?.pnbpStats ?? null;
+  const keuanganStats = data?.keuanganStats ?? null;
+  const monthlyReport = data?.monthlyReport ?? [];
+
+  const displayName = user?.fullName || user?.namaLengkap || user?.email || '';
+  const userInfo = { fullName: displayName, role: user?.role || 'anggota' };
+
+  if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="inline-block h-12 w-12 animate-spin rounded-full border-4 border-solid border-emerald-600 border-r-transparent mb-4" />
-          <p className="text-gray-600">Memuat dashboard...</p>
-        </div>
-      </div>
+      <MainLayout user={userInfo}>
+        <PageSkeleton />
+      </MainLayout>
     );
   }
-
-  // Jika tidak ada user setelah loading, redirect ke login
-  if (!user) {
-    navigate('/login');
-    return null;
-  }
-
-  const userInfo = { fullName: (user as any).fullName || (user as any).namaLengkap || user.email, role: user.role };
 
   // Chart data
   const chartData = MONTHS_SHORT.map((name, idx) => {
@@ -184,21 +158,19 @@ export default function DashboardPage() {
                 <Activity className="w-3.5 h-3.5" />
                 Dashboard KTH Berkah Tani Mandiri
               </div>
-              <h1 className="text-2xl font-bold mb-1">{getGreeting()}, {user.namaLengkap}! 👋</h1>
+              <h1 className="text-2xl font-bold mb-1">{getGreeting()}, {displayName}! 👋</h1>
               <p className="text-white/80 text-sm mb-4 max-w-lg">Selamat datang di sistem manajemen KTH Berkah Tani Mandiri. Berikut ringkasan data terkini.</p>
-              <div className="flex flex-wrap items-center gap-4 text-xs text-white/90">
-                <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" />{currentTime.date}</span>
-                <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{currentTime.time}</span>
-              </div>
+              <LiveClock />
             </div>
             <div className="flex items-center gap-3">
               <Button
                 variant="outline"
                 size="md"
-                onClick={loadData}
+                onClick={() => refetch()}
+                disabled={isFetching}
                 className="bg-white/20 backdrop-blur-sm border-white/30 text-white hover:bg-white/30 shrink-0"
               >
-                <RefreshCw className="w-4 h-4 mr-2" />
+                <RefreshCw className={`w-4 h-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
                 Refresh
               </Button>
             </div>

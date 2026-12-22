@@ -1,4 +1,5 @@
 import speakeasy from 'speakeasy';
+import crypto from 'crypto';
 import QRCode from 'qrcode';
 import bcrypt from 'bcrypt';
 import { db } from '../config/db';
@@ -48,10 +49,9 @@ export async function generateBackupCodes(userId: string): Promise<string[]> {
   const codes: string[] = [];
   const hashedCodes: { userId: string; code: string }[] = [];
 
-  // Generate 10 backup codes
+  // Generate 10 cryptographically secure backup codes (8 hex chars = 32 bits entropy)
   for (let i = 0; i < 10; i++) {
-    // Generate random 8-character code
-    const code = Math.random().toString(36).substring(2, 10).toUpperCase();
+    const code = crypto.randomBytes(4).toString('hex').toUpperCase();
     codes.push(code);
 
     // Hash the code for storage

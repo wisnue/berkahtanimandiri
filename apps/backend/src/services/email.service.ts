@@ -50,7 +50,7 @@ class EmailService {
 
     try {
       const mailOptions = {
-        from: options.from || `"KTH Bumi Tirtamas Mandiri" <${env.EMAIL_FROM || env.EMAIL_USER}>`,
+        from: options.from || `"KTH Berkah Tani Mandiri" <${env.EMAIL_FROM || env.EMAIL_USER}>`,
         to: Array.isArray(options.to) ? options.to.join(', ') : options.to,
         subject: options.subject,
         html: options.html,
@@ -112,7 +112,7 @@ class EmailService {
         <div class="container">
           <div class="header">
             <h2 style="margin: 0;">⚠️ Peringatan Dokumen Kadaluarsa</h2>
-            <p style="margin: 5px 0 0 0;">KTH Bumi Tirtamas Mandiri</p>
+            <p style="margin: 5px 0 0 0;">KTH Berkah Tani Mandiri</p>
           </div>
           
           <div class="content">
@@ -155,10 +155,10 @@ class EmailService {
           </div>
 
           <div class="footer">
-            <p>Email ini dikirim secara otomatis oleh sistem KTH Bumi Tirtamas Mandiri</p>
+            <p>Email ini dikirim secara otomatis oleh sistem KTH Berkah Tani Mandiri</p>
             <p>Untuk informasi lebih lanjut, hubungi administrator sistem</p>
             <p style="margin-top: 10px;">
-              &copy; ${new Date().getFullYear()} KTH Bumi Tirtamas Mandiri. All rights reserved.
+              &copy; ${new Date().getFullYear()} KTH Berkah Tani Mandiri. All rights reserved.
             </p>
           </div>
         </div>
@@ -202,7 +202,7 @@ class EmailService {
       </head>
       <body style="font-family: Arial, sans-serif; padding: 20px;">
         <h2 style="color: #3b82f6;">✅ Email Configuration Test</h2>
-        <p>This is a test email from KTH Bumi Tirtamas Mandiri system.</p>
+        <p>This is a test email from KTH Berkah Tani Mandiri system.</p>
         <p>If you receive this, your email configuration is working correctly!</p>
         <hr>
         <p style="color: #6b7280; font-size: 12px;">

@@ -46,14 +46,20 @@ export class LahanController {
         whereConditions.push(eq(lahanKhdpk.anggotaId, anggotaId as string));
       }
 
+      // Personal data isolation: anggota role may only read their own land plots
+      if (req.user?.role === 'anggota') {
+        whereConditions.push(eq(anggota.userId, req.user.id));
+      }
+
       const whereClause = whereConditions.length > 0
         ? and(...whereConditions)
         : undefined;
 
-      // Get total count
+      // Get total count (include join so anggota.userId filter works)
       const [{ count }] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(lahanKhdpk)
+        .leftJoin(anggota, eq(lahanKhdpk.anggotaId, anggota.id))
         .where(whereClause);
 
       // Get data with pagination and join anggota
@@ -82,6 +88,7 @@ export class LahanController {
           updatedAt: lahanKhdpk.updatedAt,
           anggotaNama: anggota.namaLengkap,
           anggotaNomor: anggota.nomorAnggota,
+          anggotaUserId: anggota.userId,
         })
         .from(lahanKhdpk)
         .leftJoin(anggota, eq(lahanKhdpk.anggotaId, anggota.id))
@@ -141,6 +148,7 @@ export class LahanController {
           updatedAt: lahanKhdpk.updatedAt,
           anggotaNama: anggota.namaLengkap,
           anggotaNomor: anggota.nomorAnggota,
+          anggotaUserId: anggota.userId,
         })
         .from(lahanKhdpk)
         .leftJoin(anggota, eq(lahanKhdpk.anggotaId, anggota.id))
@@ -151,6 +159,13 @@ export class LahanController {
         return res.status(404).json({
           success: false,
           message: 'Lahan tidak ditemukan',
+        });
+      }
+
+      if (req.user?.role === 'anggota' && data.anggotaUserId !== req.user.id) {
+        return res.status(403).json({
+          success: false,
+          message: 'Anda tidak memiliki akses ke data lahan ini',
         });
       }
 
@@ -418,6 +433,20 @@ export class LahanController {
   static async getByAnggotaId(req: Request, res: Response) {
     try {
       const { anggotaId } = req.params;
+
+      if (req.user?.role === 'anggota') {
+        const [ownedAnggota] = await db
+          .select({ id: anggota.id })
+          .from(anggota)
+          .where(and(eq(anggota.id, anggotaId), eq(anggota.userId, req.user.id)))
+          .limit(1);
+        if (!ownedAnggota) {
+          return res.status(403).json({
+            success: false,
+            message: 'Anda tidak memiliki akses ke data lahan anggota ini',
+          });
+        }
+      }
 
       const data = await db
         .select()

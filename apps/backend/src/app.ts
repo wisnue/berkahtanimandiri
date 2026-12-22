@@ -17,6 +17,9 @@ import routes from './routes';
 
 const app: Application = express();
 
+// Trust reverse proxy (Vercel / nginx) so req.ip and secure session cookies work properly
+app.set('trust proxy', 1);
+
 // PostgreSQL session store
 const PgSession = ConnectPgSimple(session);
 

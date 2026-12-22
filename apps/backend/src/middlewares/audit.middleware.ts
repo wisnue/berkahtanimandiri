@@ -2,6 +2,43 @@ import { Request, Response, NextFunction } from 'express';
 import { db } from '../config/db';
 import { activityLogs } from '../db/schema';
 
+const SENSITIVE_KEYS = new Set([
+  'password',
+  'currentpassword',
+  'oldpassword',
+  'newpassword',
+  'confirmpassword',
+  'token',
+  'resettoken',
+  'otp',
+  'totp',
+  'secret',
+  'twofactorsecret',
+  'backupcode',
+  'backupcodes',
+  '_csrf',
+  'csrftoken',
+  'authorization',
+  'cookie',
+]);
+
+function redactSensitiveData(value: any): any {
+  if (value === null || value === undefined) return value;
+  if (Array.isArray(value)) return value.map((item) => redactSensitiveData(item));
+  if (typeof value === 'object') {
+    const clean: Record<string, any> = {};
+    for (const key of Object.keys(value)) {
+      if (SENSITIVE_KEYS.has(key.toLowerCase())) {
+        clean[key] = '[REDACTED]';
+      } else {
+        clean[key] = redactSensitiveData(value[key]);
+      }
+    }
+    return clean;
+  }
+  return value;
+}
+
 export async function auditLog(req: Request, res: Response, next: NextFunction) {
   // Store original res.json
   const originalJson = res.json.bind(res);
@@ -24,11 +61,11 @@ export async function auditLog(req: Request, res: Response, next: NextFunction) 
           requestMethod: req.method,
           requestUrl: req.originalUrl,
           statusCode: res.statusCode.toString(),
-          errorMessage: !body.success ? JSON.stringify(body.message) : null,
+          errorMessage: body && !body.success ? JSON.stringify(body.message) : null,
           metadata: JSON.stringify({
-            body: req.body,
-            query: req.query,
-            params: req.params,
+            body: redactSensitiveData(req.body),
+            query: redactSensitiveData(req.query),
+            params: redactSensitiveData(req.params),
           }),
         });
       } catch (error) {

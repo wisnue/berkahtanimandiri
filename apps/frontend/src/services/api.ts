@@ -28,10 +28,25 @@ class ApiClient {
   private baseUrl: string;
   private csrfToken: string | null = null;
   private tokenFetchPromise: Promise<void> | null = null;
+  private unauthorizedHandler: (() => void) | null = null;
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl;
     this.tokenFetchPromise = this.fetchCSRFToken();
+  }
+
+  /**
+   * Register a global callback invoked on HTTP 401 responses (expired session).
+   */
+  setUnauthorizedHandler(handler: (() => void) | null): void {
+    this.unauthorizedHandler = handler;
+  }
+
+  private notifyIfUnauthorized(status: number, endpoint: string): void {
+    const ignored = ['/auth/login', '/auth/me', '/auth/register', '/auth/2fa/verify-login'];
+    if (status === 401 && !ignored.some((p) => endpoint.startsWith(p))) {
+      this.unauthorizedHandler?.();
+    }
   }
 
   /**
@@ -91,9 +106,6 @@ class ApiClient {
     // Add CSRF token if available and needed
     if (needsCSRF && this.csrfToken) {
       headers['x-csrf-token'] = this.csrfToken;
-      console.log('Adding CSRF token to request:', this.csrfToken.substring(0, 20) + '...');
-    } else if (needsCSRF && !this.csrfToken) {
-      console.error('CSRF token required but not available!');
     }
     
     const config: RequestInit = {
@@ -108,7 +120,6 @@ class ApiClient {
 
       // If CSRF token is invalid, try to refresh and retry once
       if (!response.ok && (data.code === 'CSRF_TOKEN_INVALID' || data.code === 'CSRF_TOKEN_MISSING')) {
-        console.log('CSRF token invalid, refreshing...');
         await this.refreshCSRFToken();
         
         // Retry request with new token
@@ -118,6 +129,7 @@ class ApiClient {
           const retryData = await retryResponse.json();
           
           if (!retryResponse.ok) {
+            this.notifyIfUnauthorized(retryResponse.status, endpoint);
             return {
               success: false,
               message: retryData.message || 'Terjadi kesalahan',
@@ -135,6 +147,7 @@ class ApiClient {
       }
 
       if (!response.ok) {
+        this.notifyIfUnauthorized(response.status, endpoint);
         return {
           success: false,
           message: data.message || 'Terjadi kesalahan',
@@ -234,9 +247,6 @@ class ApiClient {
     // Add CSRF token to FormData for upload requests
     if (this.csrfToken) {
       formData.append('_csrf', this.csrfToken);
-      console.log('Adding CSRF token to upload:', this.csrfToken.substring(0, 20) + '...');
-    } else {
-      console.error('CSRF token not available for upload!');
     }
     
     try {
@@ -252,7 +262,6 @@ class ApiClient {
 
       // Handle CSRF token refresh for uploads too
       if (!response.ok && (data.code === 'CSRF_TOKEN_INVALID' || data.code === 'CSRF_TOKEN_MISSING')) {
-        console.log('CSRF token invalid in upload, refreshing...');
         await this.refreshCSRFToken();
         
         // Retry upload with new token

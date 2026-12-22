@@ -51,8 +51,15 @@ export const apiRateLimiter = rateLimit({
   legacyHeaders: false,
   skipSuccessfulRequests: true, // Don't count successful requests
   skip: (req) => {
-    // Skip rate limiting for certain endpoints
-    const skipPaths = ['/api/auth/me', '/api/session/heartbeat', '/api/session/status'];
+    // Mounted on /api, so req.path is relative (e.g. '/auth/me'); also check originalUrl path
+    const skipPaths = [
+      '/auth/me',
+      '/session/heartbeat',
+      '/session/status',
+      '/api/auth/me',
+      '/api/session/heartbeat',
+      '/api/session/status',
+    ];
     return skipPaths.includes(req.path);
   },
 });

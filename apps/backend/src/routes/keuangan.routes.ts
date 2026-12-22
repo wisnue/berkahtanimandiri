@@ -7,31 +7,34 @@ const router = Router();
 // All keuangan routes require authentication
 router.use(requireAuth);
 
+// Financial module read access (pengurus/admin only; anggota read-only personal data)
+const canReadKeuangan = requireRole(['admin', 'ketua', 'bendahara', 'sekretaris']);
+
 // Get all transactions with filters
-router.get('/', KeuanganController.getAll);
+router.get('/', canReadKeuangan, KeuanganController.getAll);
 
 // Get statistics
-router.get('/statistics', KeuanganController.getStatistics);
+router.get('/statistics', canReadKeuangan, KeuanganController.getStatistics);
 
 // Get monthly report
-router.get('/monthly-report', KeuanganController.getMonthlyReport);
+router.get('/monthly-report', canReadKeuangan, KeuanganController.getMonthlyReport);
 
 // Get categories
-router.get('/categories', KeuanganController.getCategories);
+router.get('/categories', canReadKeuangan, KeuanganController.getCategories);
 
 // Get transaction by ID
-router.get('/:id', KeuanganController.getById);
+router.get('/:id', canReadKeuangan, KeuanganController.getById);
 
 // Create new transaction (Ketua, Bendahara, Sekretaris)
-router.post('/', requireRole(['ketua', 'bendahara', 'sekretaris']), KeuanganController.create);
+router.post('/', requireRole(['admin', 'ketua', 'bendahara']), KeuanganController.create);
 
 // Update transaction (Ketua, Bendahara)
-router.put('/:id', requireRole(['ketua', 'bendahara']), KeuanganController.update);
+router.put('/:id', requireRole(['admin', 'ketua', 'bendahara']), KeuanganController.update);
 
 // Verify transaction (Ketua, Bendahara)
-router.patch('/:id/verify', requireRole(['ketua', 'bendahara']), KeuanganController.verify);
+router.patch('/:id/verify', requireRole(['admin', 'ketua', 'bendahara']), KeuanganController.verify);
 
 // Delete transaction (Ketua only)
-router.delete('/:id', requireRole(['ketua']), KeuanganController.delete);
+router.delete('/:id', requireRole(['admin', 'ketua']), KeuanganController.delete);
 
 export default router;
